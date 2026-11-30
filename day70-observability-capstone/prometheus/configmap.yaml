@@ -91,3 +91,10 @@ data:
         static_configs:
           - targets:
               - "telemetry-collector:8888"
+
+      - job_name: "gateway"
+        metrics_path: /metrics
+
+        static_configs:
+          - targets:
+              - "inference-gateway:8080"
