@@ -1,0 +1,18 @@
+# Raw experiment and diagnostic outputs
+/results/*
+!/results/.gitkeep
+/incidents/*.log
+/incidents/*.txt
+
+# Generated, cluster-specific certificates
+/kubernetes-metrics/kubelet-ca.crt
+/kubernetes-metrics/kubelet-ca-configmap.yaml
+
+# Credentials and private material
+*.key
+*.pem
+*.p12
+.env
+.env.*
+!.env.example
+__pycache__/

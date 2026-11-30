@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: day70-prometheus
+  namespace: day70-observability
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: day70-prometheus-kubelet
+rules:
+  - apiGroups: [""]
+    resources:
+      - nodes/metrics
+    resourceNames:
+      - gpu-lab
+    verbs:
+      - get
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: day70-prometheus-kubelet
+subjects:
+  - kind: ServiceAccount
+    name: day70-prometheus
+    namespace: day70-observability
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: day70-prometheus-kubelet
