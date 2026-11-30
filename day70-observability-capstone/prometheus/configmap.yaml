@@ -67,3 +67,15 @@ data:
           - source_labels: [namespace]
             regex: '(|day70-observability)'
             action: keep
+
+      - job_name: "loki"
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - "logs-backend:3100"
+
+      - job_name: "alloy"
+        metrics_path: /metrics
+        static_configs:
+          - targets:
+              - "log-collector:12345"

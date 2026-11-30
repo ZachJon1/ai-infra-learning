@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: loki-data
+  namespace: day70-observability
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loki
+  namespace: day70-observability
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: loki
+
+  template:
+    metadata:
+      labels:
+        app: loki
+
+    spec:
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+
+      containers:
+        - name: loki
+          image: grafana/loki:3.7.0
+          imagePullPolicy: IfNotPresent
+
+          args:
+            - "-config.file=/etc/loki/loki.yaml"
+            - "-target=all"
+
+          ports:
+            - name: http
+              containerPort: 3100
+
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+
+          volumeMounts:
+            - name: config
+              mountPath: /etc/loki
+              readOnly: true
+
+            - name: data
+              mountPath: /loki
+
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 15
+
+      volumes:
+        - name: config
+          configMap:
+            name: loki-config
+
+        - name: data
+          persistentVolumeClaim:
+            claimName: loki-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: logs-backend
+  namespace: day70-observability
+spec:
+  type: ClusterIP
+
+  selector:
+    app: loki
+
+  ports:
+    - name: http
+      port: 3100
+      targetPort: http

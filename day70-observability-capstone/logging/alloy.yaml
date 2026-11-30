@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy
+  namespace: day70-observability
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: alloy
+
+  template:
+    metadata:
+      labels:
+        app: alloy
+
+    spec:
+      serviceAccountName: day70-alloy
+      automountServiceAccountToken: true
+
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.22.0
+          imagePullPolicy: IfNotPresent
+
+          args:
+            - "run"
+            - "--server.http.listen-addr=0.0.0.0:12345"
+            - "--storage.path=/var/lib/alloy"
+            - "/etc/alloy/config.alloy"
+
+          ports:
+            - name: http
+              containerPort: 12345
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+              readOnly: true
+
+            - name: data
+              mountPath: /var/lib/alloy
+
+          startupProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 5
+
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 15
+
+      volumes:
+        - name: config
+          configMap:
+            name: alloy-config
+
+        - name: data
+          emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: log-collector
+  namespace: day70-observability
+spec:
+  type: ClusterIP
+  selector:
+    app: alloy
+  ports:
+    - name: http
+      port: 12345
+      targetPort: http
