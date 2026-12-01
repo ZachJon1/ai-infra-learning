@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: day70-observability
+
+data:
+  datasources.yaml: |
+    apiVersion: 1
+
+    datasources:
+      - name: Prometheus
+        uid: day70-prometheus
+        type: prometheus
+        access: proxy
+        url: http://metrics-server-prometheus:9090
+        isDefault: true
+        editable: false
+
+        jsonData:
+          httpMethod: POST
+          timeInterval: "5s"
+
+      - name: Loki
+        uid: day70-loki
+        type: loki
+        access: proxy
+        url: http://logs-backend:3100
+        editable: false
+
+        jsonData:
+          maxLines: 1000
+
+          derivedFields:
+            - name: TraceID
+              matcherRegex: '"trace_id"\s*:\s*"([a-f0-9]{32})"'
+              datasourceUid: day70-tempo
+              url: '$${__value.raw}'
+              urlDisplayLabel: "View inference trace"
+
+      - name: Tempo
+        uid: day70-tempo
+        type: tempo
+        access: proxy
+        url: http://traces-backend:3200
+        editable: false
+
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: day70-loki
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
+            filterByTraceID: false
+            filterBySpanID: false
+            customQuery: true
+
+            query: '{namespace="day70-observability",app="gateway"} |= "$${__trace.traceId}"'

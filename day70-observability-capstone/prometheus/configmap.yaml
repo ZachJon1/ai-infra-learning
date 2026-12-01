@@ -98,3 +98,10 @@ data:
         static_configs:
           - targets:
               - "inference-gateway:8080"
+
+      - job_name: "grafana"
+        metrics_path: /metrics
+
+        static_configs:
+          - targets:
+              - "monitoring-ui:3000"
