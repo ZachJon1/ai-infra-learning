@@ -1,8 +1,133 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f7f9fb"><title>Projects — AI Infrastructure Lab</title><meta name="description" content="A 220-day AI Infrastructure & ML Systems engineering portfolio: interactive explanations, reproducible labs, and operational case studies."><link rel="icon" href="../assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="../assets/site.css"><script defer src="../assets/site.js"></script></head><body><a class="skip" href="#content">Skip to main content</a>
 <header class="site-header"><div class="container header-inner"><a class="brand" href="../index.html" aria-label="AI Infrastructure Lab home"><span class="brand-mark">&gt;_</span><span>AI Infrastructure Lab<span class="brand-sub">Build · Break · Diagnose · Improve</span></span></a><nav class="site-nav" aria-label="Main navigation"><a href="../index.html">Overview</a><a href="../roadmap/">220-Day Roadmap</a><a href="../projects/" aria-current="page">Projects</a><a href="../animations/">Interactive lessons</a><a class="nav-github" href="https://github.com/ZachJon1/ai-infra-learning" target="_blank" rel="noopener noreferrer">GitHub ↗</a></nav></div></header>
-<main id="content"><div class="container"><div class="page-intro"><div class="breadcrumb"><a href="../index.html">Home</a><span>›</span>Projects</div><span class="kicker" style="margin-top:23px">Portfolio evidence</span><h1>Systems built.<br><span class="gradient-text">Failures understood.</span></h1><p class="lead">Selected hands-on infrastructure labs emphasizing deployed workloads, real events, repeatable diagnosis, and measured behavior.</p></div><div class="grid-2 project-index">
+<main id="content"><div class="container"><div class="page-intro"><div class="breadcrumb"><a href="../index.html">Home</a><span>›</span>Projects</div><span class="kicker" style="margin-top:23px">Portfolio evidence</span><h1>Systems built.<br><span class="gradient-text">Failures understood.</span></h1><p class="lead">Selected hands-on infrastructure labs emphasizing deployed workloads, real events, repeatable diagnosis, and measured behavior.</p></div>
+
+<article class="card capstone" id="day-70" aria-labelledby="day-70-title">
+  <header>
+    <span class="kicker">Day 70 · Featured capstone</span>
+    <h2 id="day-70-title">AI inference observability</h2>
+    <p class="lead">I built a single-node Kubernetes lab to serve a language model on one NVIDIA RTX 3070 Laptop GPU and find out how much traffic it could handle, where it slowed down, and how it failed.</p>
+    <div class="button-row">
+      <a class="btn btn-primary" href="https://github.com/ZachJon1/ai-infra-learning/tree/main/day70-observability-capstone" target="_blank" rel="noopener noreferrer">Explore the capstone repository ↗</a>
+      <a class="btn" href="#day-70-benchmarks">See the benchmark results ↓</a>
+      <a class="btn btn-ghost" href="#more-projects">More projects ↓</a>
+    </div>
+  </header>
+
+  <dl class="grid-3 capstone-stats">
+    <div class="stat">
+      <dt>Peak short-run throughput</dt>
+      <dd>999.84 <span>output tokens/s</span></dd>
+    </div>
+    <div class="stat">
+      <dt>Successful benchmark requests</dt>
+      <dd>416 / 416 <span>submitted</span></dd>
+    </div>
+    <div class="stat">
+      <dt>Healthy metrics targets</dt>
+      <dd>14 / 14 <span>at the final alerting check</span></dd>
+    </div>
+  </dl>
+
+  <section class="capstone-section" aria-labelledby="day-70-request-flow">
+    <h3 id="day-70-request-flow">What happens when a prompt arrives</h3>
+    <ol class="grid-3 capstone-flow" role="list">
+      <li><strong>Client</strong> A user or the load tester sends a chat prompt to the API.</li>
+      <li><strong>FastAPI gateway</strong> The gateway validates the request, forwards it to vLLM, and records timing and status.</li>
+      <li><strong>vLLM on the GPU</strong> The inference engine schedules requests, runs Qwen2.5-0.5B-Instruct, and sends the generated text back through the gateway.</li>
+    </ol>
+  </section>
+
+  <section class="capstone-section" aria-labelledby="day-70-telemetry">
+    <h3 id="day-70-telemetry">How I monitored the system</h3>
+    <p>Grafana brought the data together in six dashboards with 50 panels for the inference API, GPU, vLLM engine, Kubernetes resources, telemetry pipeline, and service reliability.</p>
+    <div class="grid-2 capstone-telemetry">
+      <dl class="capstone-signals">
+        <div>
+          <dt>Metrics show what changed</dt>
+          <dd>Prometheus collected request volume and latency from the gateway, queue depth and token throughput from vLLM, pod status and resource use from Kubernetes, and GPU utilization, temperature, and power from NVIDIA DCGM.</dd>
+        </div>
+        <div>
+          <dt>Logs show what happened</dt>
+          <dd>Grafana Alloy shipped Kubernetes container logs to Loki. The gateway logged each request’s outcome and identifiers so I could find the events for a particular call.</dd>
+        </div>
+        <div>
+          <dt>Traces show where time went</dt>
+          <dd>OpenTelemetry timed gateway validation and the HTTP call to vLLM. The collector sent traces to Tempo. In Grafana, I could follow a trace ID to the matching logs.</dd>
+        </div>
+      </dl>
+      <figure class="capstone-figure">
+        <a href="../assets/day70-inference-dashboard.png" target="_blank" rel="noopener noreferrer" aria-label="Open the full-size Grafana inference dashboard screenshot">
+          <img src="../assets/day70-inference-dashboard.png" width="1910" height="967" alt="Grafana Inference Service dashboard with charts for request rate, HTTP status, latency, and requests in flight" loading="lazy" decoding="async">
+        </a>
+        <figcaption>Gateway logs appear below the charts, so traffic patterns and individual requests are visible together.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="capstone-section" aria-labelledby="day-70-reliability">
+    <h3 id="day-70-reliability">What happened when I broke the service</h3>
+    <p>I set two service-level objectives. Of all eligible requests, 99.9% should succeed and 95% should succeed within three seconds. Requests with invalid input were excluded. Prometheus tracked those targets and checked for problems such as a growing request queue, an unavailable service, or dropped telemetry.</p>
+    <ul class="capstone-findings">
+      <li><strong>Gateway outage.</strong> I stopped the gateway and then brought it back. Alertmanager sent notifications to a local webhook when the critical alert fired and cleared. It suppressed a duplicate warning while the critical alert was active.</li>
+      <li><strong>Inference backend unavailable.</strong> I temporarily removed the model server from its Kubernetes Service, so the gateway had nowhere to send requests. A test call returned HTTP 502 (Bad Gateway), incremented the failure counter, and produced a structured error log. After I restored the route, a fresh call returned HTTP 200 (OK) in 241 ms.</li>
+    </ul>
+  </section>
+
+  <section class="capstone-section" id="day-70-benchmarks" aria-labelledby="day-70-benchmark-title">
+    <h3 id="day-70-benchmark-title">How throughput, latency, and heat changed under load</h3>
+    <p>Every test request used the same 49-token prompt and generated 64 output tokens. Tokens are the chunks of text a model processes. Concurrency is how many requests the load tester could keep in flight at once. P95 latency is the time within which 95% of requests finished.</p>
+    <div class="capstone-table-wrap" role="region" aria-labelledby="day-70-benchmark-title" tabindex="0">
+      <table class="capstone-table">
+        <caption class="visually-hidden">Inference benchmark results on one RTX 3070 Laptop GPU</caption>
+        <thead>
+          <tr>
+            <th scope="col">In flight</th>
+            <th scope="col">Completed / planned</th>
+            <th scope="col">Output tokens/s</th>
+            <th scope="col">P95 latency</th>
+            <th scope="col">Peak GPU °C</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">1</th><td>12 / 12</td><td>90.72</td><td>0.757 s</td><td>74 °C</td></tr>
+          <tr><th scope="row">2</th><td>24 / 24</td><td>150.51</td><td>0.887 s</td><td>75 °C</td></tr>
+          <tr><th scope="row">4</th><td>48 / 48</td><td>308.56</td><td>0.871 s</td><td>75 °C</td></tr>
+          <tr><th scope="row">8</th><td>96 / 96</td><td>556.45</td><td>0.983 s</td><td>78 °C</td></tr>
+          <tr class="capstone-best"><th scope="row">16</th><td>192 / 192</td><td><strong>999.84</strong></td><td>1.085 s</td><td>79 °C</td></tr>
+          <tr><th scope="row">32 (burst)</th><td>32 / 32</td><td>964.42</td><td>2.097 s</td><td>79 °C</td></tr>
+          <tr><th scope="row">4 (thermal stop)</th><td>12 / 144</td><td>309.56</td><td>0.850 s</td><td>79 °C</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="capstone-findings">
+      <li><strong>16 concurrent requests gave the highest throughput.</strong> The model generated 11.02× as many tokens per second as it did at concurrency 1, with P95 latency rising from 0.757 s to 1.085 s.</li>
+      <li><strong>The 32-request burst slowed responses.</strong> Throughput dipped to 964.42 output tokens per second and P95 latency nearly doubled to 2.097 s. Responses finished in two groups of 16, which suggests some requests waited for an open slot in vLLM’s scheduler.</li>
+      <li><strong>Heat limited the extended run.</strong> When the GPU reached the run’s 78 °C stop threshold, the benchmark stopped sending requests. It had submitted 12 of 144 planned, and all 12 succeeded.</li>
+    </ul>
+    <p>These single-trial tests measured short-run behavior on one local GPU. Sustained throughput and long-run availability remain unmeasured.</p>
+    <p><a href="https://github.com/ZachJon1/ai-infra-learning/blob/main/day70-observability-capstone/docs/performance-summary.md" target="_blank" rel="noopener noreferrer">Read the benchmark methodology and results ↗</a></p>
+  </section>
+
+  <section class="callout capstone-outlook" aria-labelledby="day-70-outlook">
+    <h3 id="day-70-outlook">Why I expect efficiency to drive AI adoption</h3>
+    <p>
+      I expect hardware and software efficiency to be a major driver of AI adoption by making reliable inference affordable for more teams.
+      Hardware that does more useful work per watt can lower power and cooling costs. Software that batches requests, reuses cached work,
+      and matches models to the task can serve more users on the same hardware while meeting quality and latency targets.
+      Some compute buildout could prove redundant if demand falls short or fewer GPUs can handle the same workload.
+      Extra capacity can also be ineffective when the actual constraint is scheduling, memory bandwidth, or cooling.
+    </p>
+  </section>
+</article>
+
+<section class="more-projects" id="more-projects" aria-labelledby="more-projects-title">
+<h2 id="more-projects-title">More projects</h2>
+<div class="grid-2 project-index">
 <article class="card"><span class="card-label">Day 35 · GPU Infrastructure capstone</span><h3>Kubernetes GPU placement &amp; recovery</h3><p>Restored NVIDIA Device Plugin scheduling on a tainted GPU node, confirmed allocatable GPU resources, demonstrated GPU contention and over-request recovery, and documented an observed single-GPU PyTorch run.</p><div class="tags"><span class="tag">Kubernetes</span><span class="tag">NVIDIA Device Plugin</span><span class="tag">CUDA</span><span class="tag">Troubleshooting</span></div><a href="https://github.com/ZachJon1/ai-infra-learning/tree/main/day35-gpu-capstone" target="_blank" rel="noopener noreferrer">View capstone + incident reports ↗</a></article>
 <article class="card"><span class="card-label">Day 37 · ML model serving</span><h3>FastAPI/PyTorch inference service</h3><p>Built an inference API with lifecycle-based model initialization, Pydantic validation, health and readiness endpoints, controlled failure simulations, and pytest-based API verification.</p><div class="tags"><span class="tag">Python</span><span class="tag">FastAPI</span><span class="tag">PyTorch</span><span class="tag">Testing</span></div><a href="https://github.com/ZachJon1/ai-infra-learning/tree/main/day37-fastapi-inference" target="_blank" rel="noopener noreferrer">Review source and tests ↗</a></article>
 <article class="card"><span class="card-label">Day 20 · Kubernetes foundations</span><h3>Kubernetes operations capstone</h3><p>The first operations-focused capstone builds on deployment, networking, configuration, workload lifecycle and troubleshooting foundations.</p><div class="tags"><span class="tag">Deployment</span><span class="tag">Service discovery</span><span class="tag">Operations</span></div><a href="https://github.com/ZachJon1/ai-infra-learning/tree/main/day20-k8s-capstone" target="_blank" rel="noopener noreferrer">View Day 20 lab ↗</a></article>
 <article class="card"><span class="card-label">Interactive knowledge base · Day 01</span><h3>From Linux to the GPU</h3><p>Original, self-contained interactive HTML explainer. Navigate the conceptual layers by chapter and use the corresponding Day 1 source notes to practice Linux inspection and troubleshooting.</p><div class="tags"><span class="tag">Interactive HTML</span><span class="tag">Systems concepts</span><span class="tag">Technical communication</span></div><a href="../days/day-01/">Launch visual explainer →</a></article>
-</div><div class="section" style="padding-bottom:0"><div class="callout"><h2>Want to inspect the implementation?</h2><p class="muted">The complete lab directories, original manifests, notebooks and project files remain in the existing public GitHub repository.</p><a class="btn btn-primary" href="https://github.com/ZachJon1/ai-infra-learning" target="_blank" rel="noopener noreferrer">Browse the complete repository ↗</a></div></div></div></main><footer class="site-footer"><div class="container footer-row"><div>Independent AI Infrastructure &amp; ML Systems engineering portfolio · 220-day roadmap</div><div><a href="https://github.com/ZachJon1/ai-infra-learning" target="_blank" rel="noopener noreferrer">Source labs ↗</a> &nbsp; · &nbsp; <a href="../roadmap/">Roadmap</a></div></div></footer></body></html>
+</div>
+</section>
+<div class="section" style="padding-bottom:0"><div class="callout"><h2>Want to inspect the implementation?</h2><p class="muted">The complete lab directories, original manifests, notebooks and project files remain in the existing public GitHub repository.</p><a class="btn btn-primary" href="https://github.com/ZachJon1/ai-infra-learning" target="_blank" rel="noopener noreferrer">Browse the complete repository ↗</a></div></div></div></main><footer class="site-footer"><div class="container footer-row"><div>Independent AI Infrastructure &amp; ML Systems engineering portfolio · 220-day roadmap</div><div><a href="https://github.com/ZachJon1/ai-infra-learning" target="_blank" rel="noopener noreferrer">Source labs ↗</a> &nbsp; · &nbsp; <a href="../roadmap/">Roadmap</a></div></div></footer></body></html>
