@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -32,6 +33,25 @@ jobs:
         with:
           name: github-pages-${{ github.run_attempt }}
           path: docs
+      - name: Wait for the uploaded Pages artifact
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+        run: |
+          # The artifact listing can lag behind a successful upload.
+          for attempt in {1..10}; do
+            sleep 3
+            if artifact_id=$(gh api --method GET \
+              "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              -f name="$PAGES_ARTIFACT_NAME" \
+              --jq '.artifacts[] | select(.expired == false) | .id') && [[ -n "$artifact_id" ]]; then
+              echo "Pages artifact $PAGES_ARTIFACT_NAME is available."
+              exit 0
+            fi
+          done
+          echo "::error::Pages artifact $PAGES_ARTIFACT_NAME did not become available."
+          exit 1
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
