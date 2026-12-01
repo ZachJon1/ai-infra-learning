@@ -164,8 +164,9 @@ a:focus-visible,button:focus-visible{outline:3px solid #087b70;outline-offset:3p
   transform: translateY(-50%) rotate(45deg);
 }
 .capstone-telemetry {
+  grid-template-columns: minmax(0, 1fr) 320px;
   align-items: start;
-  gap: clamp(18px, 3vw, 34px);
+  gap: clamp(14px, 2.5vw, 28px);
 }
 .capstone-signals {
   margin: 0;
@@ -178,7 +179,10 @@ a:focus-visible,button:focus-visible{outline:3px solid #087b70;outline-offset:3p
   color: var(--muted);
 }
 .capstone-figure { margin: 0; }
-.capstone-figure a { display: block; }
+.capstone-figure a {
+  display: grid;
+  gap: 6px;
+}
 .capstone-figure img {
   width: 100%;
   height: auto;
@@ -187,7 +191,11 @@ a:focus-visible,button:focus-visible{outline:3px solid #087b70;outline-offset:3p
 .capstone-figure figcaption {
   color: var(--muted);
   font-size: 13px;
-  margin-top: 8px;
+  margin-top: 4px;
+}
+.capstone-reliability {
+  margin-top: 18px;
+  padding-top: 14px;
 }
 .capstone-findings {
   padding-left: 1.2em;
@@ -227,7 +235,11 @@ a:focus-visible,button:focus-visible{outline:3px solid #087b70;outline-offset:3p
 }
 
 @media (max-width: 800px) {
-  .capstone-telemetry { grid-template-columns: 1fr; }
+  .capstone-telemetry {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .capstone-figure { max-width: 260px; }
 }
 @media (max-width: 680px) {
   .capstone, .capstone-section, .more-projects { scroll-margin-top: 16px; }

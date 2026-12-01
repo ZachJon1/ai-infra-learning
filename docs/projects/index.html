@@ -57,15 +57,16 @@
         </div>
       </dl>
       <figure class="capstone-figure">
-        <a href="../assets/day70-inference-dashboard.png" target="_blank" rel="noopener noreferrer" aria-label="Open the full-size Grafana inference dashboard screenshot">
+        <a href="../assets/day70-inference-dashboard.png" target="_blank" rel="noopener noreferrer">
           <img src="../assets/day70-inference-dashboard.png" width="1910" height="967" alt="Grafana Inference Service dashboard with charts for request rate, HTTP status, latency, and requests in flight" loading="lazy" decoding="async">
+          <span>Open original screenshot (1910 × 967) ↗</span>
         </a>
         <figcaption>Gateway logs appear below the charts, so traffic patterns and individual requests are visible together.</figcaption>
       </figure>
     </div>
   </section>
 
-  <section class="capstone-section" aria-labelledby="day-70-reliability">
+  <section class="capstone-section capstone-reliability" aria-labelledby="day-70-reliability">
     <h3 id="day-70-reliability">What happened when I broke the service</h3>
     <p>I set two service-level objectives. Of all eligible requests, 99.9% should succeed and 95% should succeed within three seconds. Requests with invalid input were excluded. Prometheus tracked those targets and checked for problems such as a growing request queue, an unavailable service, or dropped telemetry.</p>
     <ul class="capstone-findings">
@@ -115,8 +116,9 @@
       I expect hardware and software efficiency to be a major driver of AI adoption by making reliable inference affordable for more teams.
       Hardware that does more useful work per watt can lower power and cooling costs. Software that batches requests, reuses cached work,
       and matches models to the task can serve more users on the same hardware while meeting quality and latency targets.
-      Some compute buildout could prove redundant if demand falls short or fewer GPUs can handle the same workload.
-      Extra capacity can also be ineffective when the actual constraint is scheduling, memory bandwidth, or cooling.
+      As those technologies and methods improve, some AI data-center buildouts could prove redundant. A facility sized for today’s workloads
+      could open with rows of GPU racks sitting idle because newer chips and better serving software can handle the expected demand in fewer racks.
+      The operator would still have capital tied up in the floor space, power connections, and cooling systems built for those rows.
     </p>
   </section>
 </article>
