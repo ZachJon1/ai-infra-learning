@@ -27,7 +27,7 @@ spec:
       containers:
         - name: gateway
 
-          image: day70-inference-gateway:0.1.0
+          image: day70-inference-gateway:0.2.1
           imagePullPolicy: Never
 
           securityContext:

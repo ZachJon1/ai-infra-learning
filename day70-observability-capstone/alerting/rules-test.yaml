@@ -1,0 +1,119 @@
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 15s
+
+fuzzy_compare: true
+
+group_eval_order:
+  - day70-slo-recording
+  - day70-operational-alerts
+
+tests:
+
+  # Test 1: SLO eligibility and latency calculations
+
+  - name: slo-outcome-classification
+
+    interval: 15s
+
+    input_series:
+
+      - series: 'gateway_inference_slo_duration_seconds_count{job="gateway",outcome="success"}'
+        values: '0+9x20'
+
+      - series: 'gateway_inference_slo_duration_seconds_count{job="gateway",outcome="failure"}'
+        values: '0+1x20'
+
+      - series: 'gateway_inference_slo_duration_seconds_count{job="gateway",outcome="excluded"}'
+        values: '0+5x20'
+
+      - series: 'gateway_inference_slo_duration_seconds_bucket{job="gateway",outcome="success",le="3.0"}'
+        values: '0+8x20'
+
+    promql_expr_test:
+
+      - expr: day70:slo_availability:ratio5m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'day70:slo_availability:ratio5m'
+            value: 0.9
+
+      - expr: day70:slo_latency:ratio5m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'day70:slo_latency:ratio5m'
+            value: 0.8
+
+      - expr: day70:slo_availability:ratio1h
+        eval_time: 5m
+        exp_samples:
+          - labels: 'day70:slo_availability:ratio1h'
+            value: 0.9
+
+      - expr: day70:slo_latency:ratio1h
+        eval_time: 5m
+        exp_samples:
+          - labels: 'day70:slo_latency:ratio1h'
+            value: 0.8
+
+  # Test 2: Sustained gateway outage and recovery
+
+  - name: gateway-outage-lifecycle
+
+    interval: 15s
+
+    input_series:
+
+      - series: 'up{job="gateway",instance="inference-gateway:8080"}'
+        values: '0x8 1x4'
+
+    alert_rule_test:
+
+      # The critical alert should not fire prematurely.
+
+      - eval_time: 45s
+        alertname: InferenceTargetDown
+        exp_alerts: []
+
+      # Critical condition persists for one minute.
+
+      - eval_time: 1m
+        alertname: InferenceTargetDown
+        exp_alerts:
+          - exp_labels:
+              job: gateway
+              instance: inference-gateway:8080
+              severity: critical
+              component: inference
+            exp_annotations:
+              summary: "Inference target unavailable"
+              description: "gateway has failed scrapes for at least one minute."
+
+      # General warning requires two minutes.
+
+      - eval_time: 1m
+        alertname: ScrapeTargetDown
+        exp_alerts: []
+
+      - eval_time: 2m
+        alertname: ScrapeTargetDown
+        exp_alerts:
+          - exp_labels:
+              job: gateway
+              instance: inference-gateway:8080
+              severity: warning
+              component: monitoring
+            exp_annotations:
+              summary: "Prometheus scrape target down"
+              description: "Unable to scrape gateway at inference-gateway:8080."
+
+      # Both conditions clear after recovery.
+
+      - eval_time: 2m15s
+        alertname: InferenceTargetDown
+        exp_alerts: []
+
+      - eval_time: 2m15s
+        alertname: ScrapeTargetDown
+        exp_alerts: []

@@ -87,6 +87,16 @@ UPSTREAM_DURATION = Histogram(
     buckets=LATENCY_BUCKETS,
 )
 
+SLO_DURATION = Histogram(
+    "gateway_inference_slo_duration_seconds",
+    "Inference request duration classified by SLO outcome",
+    ["outcome"],
+    buckets=LATENCY_BUCKETS,
+)
+
+for outcome in ("success", "failure", "excluded"):
+    SLO_DURATION.labels(outcome=outcome)
+
 
 # ---------------------------------------------
 # 3. OpenTelemetry tracing
@@ -95,7 +105,7 @@ UPSTREAM_DURATION = Histogram(
 provider = TracerProvider(
     resource=Resource.create({
         "service.name": SERVICE_NAME,
-        "service.version": "0.1.0",
+        "service.version": "0.2.1",
     })
 )
 
@@ -318,6 +328,19 @@ async def call_backend(client, payload):
 # 9. Instrumented inference endpoint
 # --------------------------------------------------
 
+def classify_slo_outcome(status):
+
+    if 200 <= status < 300:
+        return "success"
+
+    if status in (429, 499):
+        return "failure"
+
+    if 400 <= status < 500:
+        return "excluded"
+
+    return "failure"
+
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
 
@@ -437,11 +460,22 @@ async def chat_completions(request: Request):
 
             REQUEST_DURATION.observe(elapsed)
 
+            slo_outcome = classify_slo_outcome(status)
+
+            SLO_DURATION.labels(
+                outcome=slo_outcome
+            ).observe(elapsed)
+
             INFLIGHT.dec()
 
             span.set_attribute(
                 "request.duration_ms",
                 elapsed * 1000,
+            )
+
+            span.set_attribute(
+                "slo.outcome",
+                slo_outcome,
             )
 
             if status != 499:
@@ -474,6 +508,7 @@ async def chat_completions(request: Request):
                 route="/v1/chat/completions",
                 status=status,
                 duration_ms=round(elapsed * 1000, 3),
+                slo_outcome=slo_outcome,
                 error_type=error_type,
             )
 

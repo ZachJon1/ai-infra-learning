@@ -1,0 +1,242 @@
+groups:
+  - name: day70-slo-recording
+    interval: 15s
+
+    rules:
+      # Eligible requests over five minutes
+      - record: day70:slo_eligible_requests:increase5m
+        expr: |
+          sum(
+            increase(
+              gateway_inference_slo_duration_seconds_count{
+                job="gateway",
+                outcome=~"success|failure"
+              }[5m]
+            )
+          )
+
+      # Availability over five minutes
+      - record: day70:slo_availability:ratio5m
+        expr: |
+          sum(
+            increase(
+              gateway_inference_slo_duration_seconds_count{
+                job="gateway",
+                outcome="success"
+              }[5m]
+            )
+          )
+          /
+          day70:slo_eligible_requests:increase5m
+
+      # Successful requests within three seconds
+      - record: day70:slo_latency:ratio5m
+        expr: |
+          sum(
+            increase(
+              gateway_inference_slo_duration_seconds_bucket{
+                job="gateway",
+                outcome="success",
+                le="3.0"
+              }[5m]
+            )
+          )
+          /
+          day70:slo_eligible_requests:increase5m
+
+      # Eligible requests over one hour
+      - record: day70:slo_eligible_requests:increase1h
+        expr: |
+          sum(
+            increase(
+              gateway_inference_slo_duration_seconds_count{
+                job="gateway",
+                outcome=~"success|failure"
+              }[1h]
+            )
+          )
+
+      # Availability over one hour
+      - record: day70:slo_availability:ratio1h
+        expr: |
+          sum(
+            increase(
+              gateway_inference_slo_duration_seconds_count{
+                job="gateway",
+                outcome="success"
+              }[1h]
+            )
+          )
+          /
+          day70:slo_eligible_requests:increase1h
+
+      # Latency SLI over one hour
+      - record: day70:slo_latency:ratio1h
+        expr: |
+          sum(
+            increase(
+              gateway_inference_slo_duration_seconds_bucket{
+                job="gateway",
+                outcome="success",
+                le="3.0"
+              }[1h]
+            )
+          )
+          /
+          day70:slo_eligible_requests:increase1h
+
+      # Availability burn rate
+      - record: day70:slo_availability:burnrate5m
+        expr: |
+          (1 - day70:slo_availability:ratio5m)
+          / 0.001
+
+      # Latency burn rate
+      - record: day70:slo_latency:burnrate5m
+        expr: |
+          (1 - day70:slo_latency:ratio5m)
+          / 0.05
+
+  - name: day70-operational-alerts
+    interval: 15s
+
+    rules:
+      - alert: InferenceTargetDown
+        expr: up{job=~"gateway|vllm"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: inference
+        annotations:
+          summary: "Inference target unavailable"
+          description: "{{ $labels.job }} has failed scrapes for at least one minute."
+
+      - alert: ScrapeTargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: warning
+          component: monitoring
+        annotations:
+          summary: "Prometheus scrape target down"
+          description: "Unable to scrape {{ $labels.job }} at {{ $labels.instance }}."
+
+      - alert: GatewayAvailabilityBurnHigh
+        expr: |
+          (
+            day70:slo_availability:burnrate5m > 10
+          )
+          and
+          (
+            day70:slo_eligible_requests:increase5m >= 10
+          )
+        for: 1m
+        labels:
+          severity: critical
+          component: inference
+        annotations:
+          summary: "High availability error-budget burn rate"
+          description: "Availability burn rate exceeds 10x with sufficient recent request volume."
+
+      - alert: GatewayLatencyBurnHigh
+        expr: |
+          (
+            day70:slo_latency:burnrate5m > 2
+          )
+          and
+          (
+            day70:slo_eligible_requests:increase5m >= 10
+          )
+        for: 1m
+        labels:
+          severity: warning
+          component: inference
+        annotations:
+          summary: "High latency error-budget burn rate"
+          description: "More than 10 percent of eligible requests are slow or unsuccessful."
+
+      - alert: VLLMQueuePressure
+        expr: |
+          sum(
+            vllm:num_requests_waiting{job="vllm"}
+          ) >= 4
+        for: 2m
+        labels:
+          severity: warning
+          component: inference
+        annotations:
+          summary: "Sustained vLLM request backlog"
+          description: "At least four requests have been observed waiting for inference."
+
+      - alert: DeploymentReplicasUnavailable
+        expr: |
+          kube_deployment_spec_replicas{
+            namespace="day70-observability",
+            job="kube-state-metrics"
+          }
+          -
+          kube_deployment_status_replicas_available{
+            namespace="day70-observability",
+            job="kube-state-metrics"
+          }
+          > 0
+        for: 2m
+        labels:
+          severity: warning
+          component: kubernetes
+        annotations:
+          summary: "Deployment has unavailable replicas"
+          description: "{{ $labels.deployment }} has fewer available replicas than desired."
+
+      - alert: LogEntriesDropped
+        expr: |
+          sum(
+            increase(
+              loki_write_dropped_entries_total{
+                job="alloy"
+              }[5m]
+            )
+          ) > 0
+        for: 30s
+        labels:
+          severity: warning
+          component: logging
+        annotations:
+          summary: "Log collector reports dropped entries"
+          description: "Alloy has reported dropped log entries in the last five minutes."
+
+      - alert: TraceExportFailures
+        expr: |
+          sum(
+            increase(
+              otelcol_exporter_send_failed_spans_total{
+                job="otel-collector"
+              }[5m]
+            )
+          ) > 0
+        for: 30s
+        labels:
+          severity: warning
+          component: tracing
+        annotations:
+          summary: "Trace export failures detected"
+          description: "The Collector has reported failed span exports."
+
+      - alert: CollectorQueuePressure
+        expr: |
+          (
+            otelcol_exporter_queue_size{
+              job="otel-collector"
+            }
+            /
+            otelcol_exporter_queue_capacity{
+              job="otel-collector"
+            }
+          ) > 0.8
+        for: 1m
+        labels:
+          severity: warning
+          component: tracing
+        annotations:
+          summary: "OpenTelemetry export queue pressure"
+          description: "Collector export queue utilization exceeds 80 percent."

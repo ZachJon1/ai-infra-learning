@@ -1,0 +1,52 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: default-webhook
+
+  group_by:
+    - alertname
+    - job
+    - instance
+
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 1h
+
+  routes:
+    - matchers:
+        - 'severity="critical"'
+      receiver: critical-webhook
+
+    - matchers:
+        - 'severity="warning"'
+      receiver: warning-webhook
+
+receivers:
+  - name: default-webhook
+    webhook_configs:
+      - url: http://notification-receiver:8090/default
+        send_resolved: true
+
+  - name: critical-webhook
+    webhook_configs:
+      - url: http://notification-receiver:8090/critical
+        send_resolved: true
+
+  - name: warning-webhook
+    webhook_configs:
+      - url: http://notification-receiver:8090/warning
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - 'alertname="InferenceTargetDown"'
+      - 'severity="critical"'
+
+    target_matchers:
+      - 'alertname="ScrapeTargetDown"'
+      - 'severity="warning"'
+
+    equal:
+      - job
+      - instance

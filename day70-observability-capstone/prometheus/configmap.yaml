@@ -10,6 +10,9 @@ data:
       scrape_timeout: 4s
       evaluation_interval: 15s
 
+    rule_files:
+      - /etc/prometheus/rules/*.yaml
+
     storage:
       tsdb:
         retention:
@@ -105,3 +108,24 @@ data:
         static_configs:
           - targets:
               - "monitoring-ui:3000"
+
+      - job_name: "alertmanager"
+
+        static_configs:
+          - targets:
+              - "alert-dispatcher:9093"
+
+      - job_name: "notification-receiver"
+
+        static_configs:
+          - targets:
+              - "notification-receiver:8090"
+
+    alerting:
+      alertmanagers:
+        - api_version: v2
+          scheme: http
+
+          static_configs:
+            - targets:
+                - "alert-dispatcher:9093"

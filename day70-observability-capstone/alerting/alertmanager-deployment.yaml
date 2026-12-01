@@ -1,0 +1,133 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanager-data
+  namespace: day70-observability
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: day70-observability
+
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: alertmanager
+
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+
+    spec:
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+
+      containers:
+        - name: alertmanager
+
+          image: prom/alertmanager:v0.35.1
+          imagePullPolicy: IfNotPresent
+
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+            - --data.retention=120h
+            - --web.listen-address=0.0.0.0:9093
+            - --cluster.listen-address=
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+
+          ports:
+            - name: http
+              containerPort: 9093
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alertmanager
+              readOnly: true
+
+            - name: data
+              mountPath: /alertmanager
+
+          startupProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+
+            periodSeconds: 5
+            failureThreshold: 30
+
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+
+            periodSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+
+            periodSeconds: 15
+
+      volumes:
+        - name: config
+          configMap:
+            name: alertmanager-config
+
+        - name: data
+          persistentVolumeClaim:
+            claimName: alertmanager-data
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-dispatcher
+  namespace: day70-observability
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: alertmanager
+
+  ports:
+    - name: http
+      port: 9093
+      targetPort: http

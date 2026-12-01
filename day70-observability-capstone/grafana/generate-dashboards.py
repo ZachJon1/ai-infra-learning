@@ -778,3 +778,185 @@ write_dashboard(
 )
 
 print("\nAll Day 70 dashboards generated.")
+
+# Dashboard 06: Service reliability and alerting
+
+reliability_panels = [
+
+    panel(
+        "Availability SLI",
+        [
+            (
+                "100 * day70:slo_availability:ratio5m",
+                "5-minute SLI",
+            ),
+            (
+                "100 * day70:slo_availability:ratio1h",
+                "1-hour SLI",
+            ),
+            ("vector(99.9)", "SLO target"),
+        ],
+        unit="percent",
+        minimum=0,
+        maximum=100,
+        description=(
+            "Successful eligible requests divided by "
+            "all eligible requests."
+        ),
+    ),
+
+    panel(
+        "Latency SLI",
+        [
+            (
+                "100 * day70:slo_latency:ratio5m",
+                "5-minute SLI",
+            ),
+            (
+                "100 * day70:slo_latency:ratio1h",
+                "1-hour SLI",
+            ),
+            ("vector(95)", "SLO target"),
+        ],
+        unit="percent",
+        minimum=0,
+        maximum=100,
+        description=(
+            "Eligible requests succeeding within "
+            "three seconds."
+        ),
+    ),
+
+    panel(
+        "Availability error budget remaining - 1h",
+        [(
+            "100 * (1 - "
+            "(1 - day70:slo_availability:ratio1h)"
+            " / 0.001)",
+            "Remaining budget",
+        )],
+        unit="percent",
+        description=(
+            "Remaining error budget within the rolling "
+            "one-hour laboratory window. Negative values "
+            "indicate budget exhaustion."
+        ),
+    ),
+
+    panel(
+        "Latency error budget remaining - 1h",
+        [(
+            "100 * (1 - "
+            "(1 - day70:slo_latency:ratio1h)"
+            " / 0.05)",
+            "Remaining budget",
+        )],
+        unit="percent",
+        description=(
+            "Remaining latency error budget within "
+            "the rolling one-hour window."
+        ),
+    ),
+
+    panel(
+        "Availability burn rate",
+        [
+            (
+                "day70:slo_availability:burnrate5m",
+                "Availability burn rate",
+            ),
+            ("vector(1)", "Sustainable rate"),
+            ("vector(10)", "Alert threshold"),
+        ],
+        unit="suffix: x",
+        minimum=0,
+    ),
+
+    panel(
+        "Latency burn rate",
+        [
+            (
+                "day70:slo_latency:burnrate5m",
+                "Latency burn rate",
+            ),
+            ("vector(1)", "Sustainable rate"),
+            ("vector(2)", "Alert threshold"),
+        ],
+        unit="suffix: x",
+        minimum=0,
+    ),
+
+    panel(
+        "Eligible request volume",
+        [
+            (
+                "day70:slo_eligible_requests:increase5m",
+                "5-minute volume",
+            ),
+            (
+                "day70:slo_eligible_requests:increase1h",
+                "1-hour volume",
+            ),
+        ],
+        minimum=0,
+        description="Estimated eligible request counts.",
+    ),
+
+    panel(
+        "Pending and firing alerts",
+        [
+            (
+                'sum(ALERTS{alertstate="pending"}) '
+                'or vector(0)',
+                "Pending",
+            ),
+            (
+                'sum(ALERTS{alertstate="firing"}) '
+                'or vector(0)',
+                "Firing",
+            ),
+        ],
+        minimum=0,
+        description=(
+            "Prometheus alert instances, including "
+            "alerts inhibited by Alertmanager."
+        ),
+    ),
+
+    panel(
+        "Webhook notifications received",
+        [(
+            'sum by (channel, state) ('
+            'increase(day70_alert_notifications_total'
+            '{job="notification-receiver"}[5m]))',
+            "{{channel}} / {{state}}",
+        )],
+        minimum=0,
+    ),
+
+    panel(
+        "Alerting infrastructure health",
+        [(
+            'up{job=~"prometheus|alertmanager|notification-receiver"}',
+            "{{job}}",
+        )],
+        minimum=0,
+        maximum=1,
+    ),
+
+    logs_panel(
+        "Alert notification history",
+        '{namespace="day70-observability",'
+        'app="notification-receiver"} '
+        '| json '
+        '| event="alert_notification_received"',
+    ),
+]
+
+
+write_dashboard(
+    "service-reliability.json",
+    "day70-service-reliability",
+    "06 - Service Reliability and Alerting",
+    reliability_panels,
+)
