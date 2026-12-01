@@ -18,3 +18,5 @@
 __pycache__/
 
 /incidents/*.prom
+
+/load-testing/.venv/
