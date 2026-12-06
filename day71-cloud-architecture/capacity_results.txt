@@ -1,0 +1,37 @@
+DAY 71: CLOUD ARCHITECTURE CAPACITY PLANNER
+================================================
+
+OFF-PEAK
+Demand: 320 req/s
+GPU placement: [2, 2, 2]
+Total GPUs: 6
+Period cost: $216.00
+  Failure of AZ-A: 320 req/s | PASS
+  Failure of AZ-B: 320 req/s | PASS
+  Failure of AZ-C: 320 req/s | PASS
+
+PEAK
+Demand: 800 req/s
+GPU placement: [5, 5, 5]
+Total GPUs: 15
+Period cost: $180.00
+  Failure of AZ-A: 800 req/s | PASS
+  Failure of AZ-B: 800 req/s | PASS
+  Failure of AZ-C: 800 req/s | PASS
+
+COST ANALYSIS
+Elastic daily cost: $396.00
+Static daily cost:  $720.00
+Daily savings:      $324.00
+Annual savings:     $118,260.00
+Percentage savings: 45.0%
+
+UNBALANCED PLACEMENT TEST
+  Failure of AZ-A: 640 req/s | FAIL
+  Failure of AZ-B: 880 req/s | PASS
+  Failure of AZ-C: 880 req/s | PASS
+
+DOUBLE-ZONE FAILURE TEST
+Remaining capacity: 400 req/s
+
+All expected simulation checks passed.
