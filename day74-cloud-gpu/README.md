@@ -1,8 +1,8 @@
 # Day 74 — Cloud GPU Instances: Provisioning, Capacity Planning & Cost Optimization
 
-> **AI Infrastructure & ML Systems — 220-Day Roadmap**  
-> **Phase 5:** Cloud & Infrastructure as Code  
-> **Focus:** AWS EC2 GPU instances, Google Cloud GPU VMs, NVIDIA driver/runtime validation, inference capacity, economics, observability, and incident response  
+> **AI Infrastructure & ML Systems — 220-Day Roadmap**
+> **Phase 5:** Cloud & Infrastructure as Code
+> **Focus:** AWS EC2 GPU instances, Google Cloud GPU VMs, NVIDIA driver/runtime validation, inference capacity, economics, observability, and incident response
 > **Learning assessment:** **50/50 (100%)** across five sections
 
 [![Topic](https://img.shields.io/badge/Day-74%20of%20220-087D84)](#learning-objectives) [![Track](https://img.shields.io/badge/Track-AI%20Infrastructure-102C4C)](#overview) [![Assessment](https://img.shields.io/badge/Knowledge%20checks-50%2F50-success)](#learning-outcome-and-evidence) [![Cloud](https://img.shields.io/badge/Cloud-AWS%20%7C%20GCP-526176)](#cloud-gpu-instance-selection)
@@ -206,7 +206,7 @@ aws sts get-caller-identity
 - **Alternative:** Use `--profile <profile-name>` for a named credential profile.
 
 ### A2. Read `g6.xlarge` specifications
-
+- not covered by free tier aws account
 ```bash
 aws ec2 describe-instance-types \
   --instance-types g6.xlarge \
@@ -596,6 +596,7 @@ The checklist intentionally separates **completed learning** from **execution ev
 - [ ] Capture real cloud billing data if a GPU instance is intentionally provisioned.
 - [ ] Create a reproducible cost/throughput comparison from observed measurements.
 - [ ] Document two verified break/fix cases, each with before/after evidence.
+- you do not need to run on paid services yet for this module; I left this out for now
 
 **Suggested evidence file naming:** `evidence/host-gpu-YYYYMMDD.txt`, `evidence/docker-gpu-YYYYMMDD.txt`, `evidence/vllm-metrics-YYYYMMDD.txt`, `evidence/benchmark-methodology.md`, and `evidence/incident-01.md` (created only when real evidence exists). Sanitize infrastructure IDs and secrets before publishing.
 
@@ -648,46 +649,6 @@ Use appropriately redundant baseline capacity, optional Spot burst replicas, rea
 
 Exact model/software versions, prompt/output distributions, concurrency, successful requests/sec, output tokens/sec, TTFT, inter-token latency, errors, VRAM, instance-hours, and all-in cost. Never compare hourly prices alone.
 </details>
-
-## Learning outcome and evidence
-
-| Module | Knowledge-check result |
-| --- | ---: |
-| Section 1 — Cloud GPU architecture | 10/10 |
-| Section 2 — GPU selection and capacity planning | 10/10 |
-| Section 3 — Provisioning and verification | 10/10 |
-| Section 4 — GPU economics | 10/10 |
-| Section 5 — Production troubleshooting/system design | 10/10 |
-| **Total** | **50/50 (100%)** |
-
-**What the score demonstrates:** Consistent conceptual understanding and correct numerical reasoning across the five quizzes. **What it does not establish:** Verified cloud provisioning, completed live benchmark, production SLA/SLO attainment, or incident experience from an actual AWS fleet.
-
-### Project organization
-
-```text
-day74-cloud-gpu-instances/
-├── README.md                             # GitHub landing page (this document)
-└── docs/
-    ├── Day74_Cloud_GPU_Instances_Study_Notes.pdf
-    └── Day74_Cloud_GPU_Instances_Study_Notes.tex
-```
-
-Additional `evidence/`, `scripts/`, or `benchmarks/` folders can be added once corresponding experiments have been executed.
-
-### Detailed notes
-
-- [Illustrated study notes — PDF](docs/Day74_Cloud_GPU_Instances_Study_Notes.pdf)
-- [Editable diagrams, formulas and notes — LaTeX](docs/Day74_Cloud_GPU_Instances_Study_Notes.tex)
-
-To compile the LaTeX document locally with an appropriate TeX Live installation:
-
-```bash
-latexmk -pdf -interaction=nonstopmode docs/Day74_Cloud_GPU_Instances_Study_Notes.tex
-```
-
-- **Parts:** `latexmk` = LaTeX build manager; `-pdf` = produce PDF; `-interaction=nonstopmode` = continue compilation while reporting errors.
-- **Purpose:** Regenerate the PDF from the editable `.tex` source.
-- **Alternative:** `pdflatex` may be used repeatedly, but bibliography/references and TikZ requirements must still be satisfied.
 
 ## Reference material and next steps
 
