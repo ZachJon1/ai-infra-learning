@@ -71,7 +71,7 @@ day76-iam/
 ├── scripts/
 │   ├── run-simulations.sh
 │   └── validate-trust.sh
-└── evidence/           # Selected session screenshots, review before publishing
+└── evidence/
 ```
 
 The original lab was run with policy files directly under `~/ai-infra/day76-iam/`. This downloadable package places them under `policies/` for organization; the supplied scripts resolve that folder automatically. Existing files in your local working directory are **not** automatically replaced.
