@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowInferencePodIdentity",
+      "Effect": "Allow",
+      "Principal": "*",
+      "Action": [
+        "sts:AssumeRole",
+        "sts:TagSession"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/kubernetes-namespace": "inference",
+          "aws:RequestTag/kubernetes-service-account": "model-reader"
+        }
+      }
+    }
+  ]
+}

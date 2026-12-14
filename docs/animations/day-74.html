@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cloud GPUs, explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+:root{
+  --paper:#EEF2FA;--surface:#FFFFFF;--ink:#18203F;--ink-2:#525B82;--line:#CBD3EA;--code:#E2E7F5;
+  --web:#2F6BFF;--db:#7A4CF5;--client:#F5A524;--client-ink:#A35F00;--vol:#E94A89;--teal:#0E9FAE;
+  --ok:#0F9D65;--bad:#E0433F;--warn:#D98200;--net:rgba(47,107,255,.06);--on-client:#2A1C00;
+  --note:#FFE38A;--note-ink:#3B2E00;--hl:rgba(245,165,36,.42);
+  --sans:"Bricolage Grotesque",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#151936;--surface:#1F2449;--ink:#ECEEFF;--ink-2:#A8AFD6;--line:#363E70;--code:#262C5A;
+  --web:#5C8DFF;--db:#9E80FF;--client:#FFBE3B;--client-ink:#FFCB5C;--vol:#FF6FA4;--teal:#29C3D2;
+  --ok:#33D08E;--bad:#FF6A6A;--warn:#FFB340;--net:rgba(92,141,255,.09);--note:#EBCF63;--note-ink:#2A2000;--hl:rgba(255,190,59,.30);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#151936;--surface:#1F2449;--ink:#ECEEFF;--ink-2:#A8AFD6;--line:#363E70;--code:#262C5A;
+  --web:#5C8DFF;--db:#9E80FF;--client:#FFBE3B;--client-ink:#FFCB5C;--vol:#FF6FA4;--teal:#29C3D2;
+  --ok:#33D08E;--bad:#FF6A6A;--warn:#FFB340;--net:rgba(92,141,255,.09);--note:#EBCF63;--note-ink:#2A2000;--hl:rgba(255,190,59,.30);color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px);background:var(--paper)}
+body{height:100%;margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px clamp(16px,3vw,44px) 4px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.brand svg{width:30px;height:22px}
+.where{font-size:15px;color:var(--ink-2);text-align:right}
+.where b{color:var(--ink);font-weight:650}
+.stage{position:relative;overflow:hidden}
+.scene{position:absolute;inset:0;display:grid;grid-template-columns:minmax(260px,.78fr) minmax(0,1.75fr);gap:clamp(16px,3.2vw,56px);align-items:center;padding:6px clamp(16px,3vw,44px) 10px;opacity:0;visibility:hidden;transform:translateX(48px);transition:opacity .45s ease,transform .6s cubic-bezier(.2,.8,.2,1),visibility 0s linear .6s}
+.scene.past{transform:translateX(-48px)}
+.scene.active{opacity:1;visibility:visible;transform:none;transition:opacity .55s ease .12s,transform .7s cubic-bezier(.2,.8,.2,1) .12s,visibility 0s}
+.copy{max-width:40ch;align-self:center;min-width:0}
+.copy h1{font-size:clamp(46px,6.6vw,98px);line-height:.95;letter-spacing:-.035em;margin:.08em 0 .25em;font-weight:800;font-variation-settings:"opsz" 96}
+.copy h2{font-size:clamp(26px,3.2vw,48px);line-height:1.04;letter-spacing:-.028em;margin:0 0 .45em;font-weight:760;font-variation-settings:"opsz" 96;text-wrap:balance}
+.copy p{font-size:clamp(15.5px,1.25vw,19px);line-height:1.45;color:var(--ink-2);margin:0 0 .75em;text-wrap:pretty}
+.copy p strong{color:var(--ink)}
+.copy code,.vis code{font-family:var(--mono);font-size:.84em;background:var(--code);color:var(--ink);padding:.06em .36em;border-radius:6px}
+.copy .rule{color:var(--ink);font-weight:680}
+.copy .rule span{background:linear-gradient(transparent 58%,var(--hl) 58%,var(--hl) 92%,transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.copy pre{font-family:var(--mono);font-size:13.5px;line-height:1.55;background:var(--code);color:var(--ink);padding:10px 12px;border-radius:10px;margin:0 0 .8em;overflow-x:auto;white-space:pre}
+.copy pre.yaml{font-size:12px;line-height:1.5;max-height:min(46vh,430px);overflow:auto}
+.copy .lede{font-size:clamp(18px,1.6vw,23px);color:var(--ink)}
+.copy .course{font-weight:650;color:var(--ink)}
+.copy .hint{font-size:14px}
+.rotate-hint{display:none}
+.start{font:inherit;font-weight:700;font-size:18px;padding:14px 24px 14px 20px;border-radius:999px;border:0;background:var(--ink);color:var(--paper);cursor:pointer;display:inline-flex;gap:10px;align-items:center;margin:.3em 0 1em;transition:background .2s,transform .15s}
+.start:hover{background:var(--web)}
+.start:active{transform:scale(.97)}
+.start svg{width:18px;height:18px}
+.vis{height:100%;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center}
+.vis>svg{width:100%;height:100%;max-height:100%;overflow:visible;font-size:15px}
+.controls{display:flex;align-items:center;gap:10px;padding:8px clamp(16px,3vw,44px) 14px}
+.btn{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;flex:none;padding:0;transition:transform .15s,background .2s}
+.btn:hover{background:var(--code)}
+.btn:active{transform:scale(.94)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn svg{width:20px;height:20px}
+.btn.play{width:52px;height:52px;background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.play:hover{background:var(--web);border-color:var(--web)}
+:focus-visible{outline:3px solid var(--web);outline-offset:3px}
+.track{flex:1;display:flex;gap:4px;align-items:center;min-width:0}
+.seg{flex:1;height:28px;border:0;background:none;padding:0;cursor:pointer;display:flex;align-items:center;min-width:0}
+.seg.chstart{margin-left:7px}
+.seg i{display:block;width:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden;position:relative}
+.seg i b{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ink);border-radius:3px}
+.seg:hover i{background:var(--ink-2)}
+.count{font-family:var(--mono);font-size:13px;color:var(--ink-2);min-width:4.6em;text-align:right}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* takeaways + quiz */
+.take{list-style:none;margin:0;padding:0;display:grid;gap:clamp(10px,1.8vh,20px);width:100%;max-width:660px}
+.take li{display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:center;font-size:clamp(15px,1.25vw,19px);line-height:1.4;color:var(--ink-2)}
+.take li b{color:var(--ink)}
+.take svg{width:64px;height:auto;overflow:visible}
+.quiz{width:100%;max-width:740px;display:grid;gap:14px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{perspective:1000px;border:0;background:none;padding:0;cursor:pointer;min-height:clamp(150px,23vh,210px);font:inherit;text-align:left;color:inherit;border-radius:18px}
+.card-inner{position:relative;display:block;width:100%;height:100%;min-height:inherit;transform-style:preserve-3d;transition:transform .65s cubic-bezier(.3,1.25,.5,1)}
+.card.flipped .card-inner{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.front{background:var(--surface);border:2px solid var(--line);border-top:7px solid var(--k)}
+.back{background:var(--ink);color:var(--paper);transform:rotateY(180deg)}
+.face small{font-size:13px;font-weight:650;color:var(--ink-2)}
+.back small{color:var(--paper);opacity:.7}
+.face .q{font-size:clamp(15px,1.2vw,18px);line-height:1.35;font-weight:620}
+.face em{margin-top:auto;font-style:normal;font-size:13px;color:var(--ink-2)}
+.again{justify-self:start;font:inherit;font-weight:650;font-size:15px;padding:10px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.again:hover{background:var(--code)}
+/* svg vocabulary */
+.vis text{fill:var(--ink);font-family:var(--sans);white-space:pre}
+.vis .m{font-family:var(--mono)}
+.vis .b{font-weight:700}
+.vis .mut{fill:var(--ink-2)}
+.vis .okc{fill:var(--ok)}.vis .badc{fill:var(--bad)}.vis .warnc{fill:var(--warn)}.vis .webc{fill:var(--web)}.vis .dbc{fill:var(--db)}.vis .clc{fill:var(--client-ink)}.vis .volc{fill:var(--vol)}.vis .tealc{fill:var(--teal)}.vis .wht{fill:#fff}.vis .inv{fill:var(--paper)}
+.f10{font-size:10px}.f11{font-size:11px}.f12{font-size:12px}.f13{font-size:13px}.f14{font-size:14px}.f15{font-size:15px}.f16{font-size:16px}.f17{font-size:17px}.f18{font-size:18px}.f20{font-size:20px}.f22{font-size:22px}.f30{font-size:30px}.f44{font-size:44px}
+.vis .cname{fill:var(--fg);font-size:15px;font-weight:750}
+.vis .csub{fill:var(--fg);font-family:var(--mono);font-size:10.5px;opacity:.85}
+.vis .ridge{stroke:rgba(255,255,255,.2);stroke-width:2;fill:none}
+.vis .capline{stroke:rgba(0,0,0,.14);stroke-width:2}
+.vis .eye{fill:#fff}.vis .pupil{fill:#18203F}
+.vis .mouth,.vis .lid{fill:none;stroke:var(--fg);stroke-width:3;stroke-linecap:round}
+.vis .ghost{fill-opacity:.12;stroke-width:2.5;stroke-dasharray:7 5}
+.vis .ghostf .eye{stroke:var(--fg);stroke-width:2}
+.vis .paper{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+.vis .paperfold{fill:none;stroke:var(--ink);stroke-width:2}
+.vis .panel{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+.vis .codebg{fill:var(--code)}
+.vis .sep{stroke:var(--line);stroke-width:1.5}
+.vis .net{fill:var(--net);stroke:var(--ink-2);stroke-width:2;stroke-dasharray:9 7}
+.vis .hostbox{fill:none;stroke:var(--line);stroke-width:2.5}
+.vis .aline{fill:none;stroke-linecap:round}
+.vis .draw{stroke-dasharray:1 1;stroke-linecap:butt}
+.vis .dashy{stroke-dasharray:6 6}
+.vis .ahead{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.vis .bub{fill:var(--surface);stroke-width:2;stroke-linejoin:round}
+.vis .note rect{fill:var(--note)}
+.vis .note text{fill:var(--note-ink);font-family:var(--mono);font-size:11.5px}
+.vis .hlbox{fill:var(--hl)}
+.vis .hlrow{fill:var(--hl)}
+.vis .badhl{fill:var(--bad);fill-opacity:.12}
+.vis .zz{fill:var(--ink-2);font-weight:800;font-size:15px}
+.vis .trackl{stroke:var(--line);stroke-width:6;stroke-linecap:round}
+.vis .post{fill:var(--ink-2)}
+.vis .okf{fill:var(--ok)}.vis .badf{fill:var(--bad)}.vis .warnf{fill:var(--warn)}.vis .mutf{fill:var(--ink-2)}.vis .inkf{fill:var(--ink)}
+.vis .ring{fill:none;stroke:var(--ink-2);stroke-width:2}
+.vis .axis{stroke:var(--ink-2);stroke-width:2;fill:none}
+.vis .playhead{stroke:var(--ink);stroke-width:2.5}
+.vis .pipe{fill:none;stroke:var(--vol);stroke-width:10;stroke-opacity:.6}
+.vis .spot{fill:none;stroke:var(--bad);stroke-width:2;stroke-dasharray:4 4}
+.vis .steth{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round}
+.vis .stampbox{fill:var(--surface);stroke:var(--bad);stroke-width:3}
+.vis .pill{fill:var(--surface);stroke-width:1.5}
+.vis .rowchip{fill:var(--note)}
+.vis .dim{fill:var(--paper);fill-opacity:.62}
+.vis .armstripe{stroke:var(--ink);stroke-width:12;stroke-dasharray:12 12}
+.vis .outline{fill:none;stroke:var(--ink);stroke-width:2.5}
+.vis .outline-bad{fill:none;stroke:var(--bad);stroke-width:2.5}
+.vis .glass{stroke-width:3;fill-opacity:.08}
+.vis .ic-ok-o{fill:var(--surface);stroke:var(--ok);stroke-width:2.5}
+.vis .ic-ok-s{fill:none;stroke:var(--ok);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.vis .ic-w{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.vis .ic-wf{fill:#fff}
+.vis .caret{fill:var(--ink)}
+.vis .folder{fill:var(--note);stroke:var(--note-ink);stroke-width:1.5}
+/* motion */
+.vis :is(.pop,.popout,.popoof,.drop,.poof,.shake,.wiggle,.pulse,.stamp,.fly,.slide,.bounce,.move,.travel,.press){transform-box:fill-box;transform-origin:center}
+.vis :is(.grow-x,.growshrink,.lift,.typing){transform-box:fill-box;transform-origin:left center}
+.vis .liftr{transform-box:fill-box;transform-origin:right center}
+@keyframes k-fade{from{opacity:0}to{opacity:1}}
+@keyframes k-out{from{opacity:1}to{opacity:0}}
+@keyframes k-up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes k-pop{0%{opacity:0;transform:scale(.45)}60%{opacity:1;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+@keyframes k-poof{0%{opacity:1;transform:scale(1)}35%{opacity:1;transform:scale(1.12)}100%{opacity:0;transform:scale(.15)}}
+@keyframes k-drop{0%{opacity:0;transform:translateY(-140px)}55%{opacity:1;transform:translateY(6px)}75%{transform:translateY(-6px)}100%{opacity:1;transform:none}}
+@keyframes k-draw{from{opacity:1;stroke-dashoffset:1}to{opacity:1;stroke-dashoffset:0}}
+@keyframes k-flow{to{stroke-dashoffset:-24}}
+@keyframes k-travel{0%{opacity:0;transform:translate(0,0)}12%{opacity:1}88%{opacity:1}100%{opacity:0;transform:translate(var(--tx),var(--ty))}}
+@keyframes k-move{from{transform:translate(0,0)}to{transform:translate(var(--tx,0px),var(--ty,0px))}}
+@keyframes k-fly{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--tx),var(--ty)) scale(.35)}}
+@keyframes k-slide{from{opacity:0;transform:translate(var(--dx,0px),var(--dy,0px))}to{opacity:1;transform:none}}
+@keyframes k-shake{0%,100%{transform:translateX(0)}15%,55%{transform:translateX(-7px)}35%,75%{transform:translateX(7px)}}
+@keyframes k-wiggle{0%,100%{transform:rotate(0)}20%,60%{transform:rotate(-5deg)}40%,80%{transform:rotate(5deg)}}
+@keyframes k-float{0%{opacity:0;transform:translate(0,0)}25%{opacity:1}100%{opacity:0;transform:translate(8px,-22px)}}
+@keyframes k-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+@keyframes k-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes k-blip{0%{opacity:0}18%{opacity:1}70%{opacity:1}100%{opacity:0}}
+@keyframes k-growx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes k-shrinkx{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes k-stamp{0%{opacity:0;transform:scale(1.7) rotate(-3deg)}70%{opacity:1;transform:scale(.96) rotate(-3deg)}100%{opacity:1;transform:scale(1) rotate(-3deg)}}
+@keyframes k-lift{from{transform:rotate(0)}to{transform:rotate(-72deg)}}
+@keyframes k-liftr{from{transform:rotate(0)}to{transform:rotate(72deg)}}
+@keyframes k-press{0%{transform:translateY(0)}45%,60%{transform:translateY(var(--ty))}100%{transform:translateY(0)}}
+@keyframes k-bounce{0%{opacity:0;transform:translate(0,0)}10%{opacity:1}60%{opacity:1;transform:translate(var(--tx),var(--ty))}100%{opacity:0;transform:translate(calc(var(--tx) - 70px),calc(var(--ty) + 40px)) rotate(-25deg)}}
+@keyframes k-type{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.on .fade{animation:k-fade .5s ease var(--d,0s) both}
+.on .out{animation:k-out .35s ease var(--o,0s) forwards}
+.on .inout{animation:k-fade .45s ease var(--d,0s) both,k-out .35s ease var(--o,9s) forwards}
+.on .up{animation:k-up .6s cubic-bezier(.2,.8,.2,1) var(--d,0s) both}
+.on .pop{animation:k-pop .55s cubic-bezier(.3,1.3,.5,1) var(--d,0s) both}
+.on .popout{animation:k-pop .5s cubic-bezier(.3,1.3,.5,1) var(--d,0s) both,k-out .35s ease var(--o,9s) forwards}
+.on .popoof{animation:k-pop .5s cubic-bezier(.3,1.3,.5,1) var(--d,0s) both,k-poof .55s ease-in var(--o,9s) forwards}
+.on .poof{animation:k-poof .55s ease-in var(--o,0s) forwards}
+.on .drop{animation:k-drop .85s ease-out var(--d,0s) both}
+.on .draw{animation:k-draw var(--dur,.7s) ease-in-out var(--d,0s) both}
+.on .drawout{animation:k-draw var(--dur,.7s) ease-in-out var(--d,0s) both,k-out .3s ease var(--o,9s) forwards}
+.on .dashy.fade{animation:k-fade .5s ease var(--d,0s) both,k-flow 1.1s linear var(--d,0s) infinite}
+.on .travel{animation:k-travel var(--dur,.9s) ease-in-out var(--d,0s) var(--n,1) both}
+.on .move{animation:k-move var(--dur,1s) var(--ease,cubic-bezier(.45,0,.25,1)) var(--d,0s) forwards}
+.on .fly{animation:k-fly var(--dur,.7s) cubic-bezier(.5,0,.3,1) var(--d,0s) forwards}
+.on .slide{animation:k-slide .7s cubic-bezier(.2,.8,.2,1) var(--d,0s) both}
+.on .shake{animation:k-shake .5s ease var(--d,0s) 1}
+.on .wiggle{animation:k-wiggle .8s ease var(--d,0s) 1}
+.on .zz{animation:k-float 2.4s ease-out var(--d,0s) infinite both}
+.on .pulse{animation:k-pulse 1.1s ease-in-out var(--d,0s) infinite}
+.on .blink{animation:k-blink 1s steps(1) var(--d,0s) infinite}
+.on .blip{animation:k-blip var(--dur,.9s) ease var(--d,0s) both}
+.on .grow-x{animation:k-growx var(--dur,.9s) var(--ease,cubic-bezier(.2,.8,.2,1)) var(--d,0s) both}
+.on .growshrink{animation:k-growx var(--dur,.9s) cubic-bezier(.2,.8,.2,1) var(--d,0s) both,k-shrinkx .45s ease-in var(--o,9s) forwards}
+.on .stamp{animation:k-stamp .45s cubic-bezier(.3,1.2,.5,1) var(--d,0s) both}
+.on .lift{animation:k-lift .7s cubic-bezier(.3,1.3,.5,1) var(--d,0s) forwards}
+.on .liftr{animation:k-liftr .7s cubic-bezier(.3,1.3,.5,1) var(--d,0s) forwards}
+.on .press{animation:k-press var(--dur,1.2s) ease-in-out var(--d,0s) 1}
+.on .bounce{animation:k-bounce var(--dur,1.4s) ease-in-out var(--d,0s) both}
+.on .typing{animation:k-type var(--dur,1s) var(--d,0s) both}
+.scene:not(.on) :is(.fade,.inout,.up,.pop,.popout,.popoof,.drop,.draw,.drawout,.travel,.slide,.zz,.blip,.stamp,.bounce,.grow-x,.growshrink){opacity:0}
+.scene:not(.on) .typing{transform:scaleX(0)}
+@media (max-width:820px),(max-aspect-ratio:1/1){
+  .scene{grid-template-columns:1fr;grid-template-rows:auto auto;align-items:start;align-content:start;overflow-y:auto;gap:10px;padding-top:4px}
+  .copy{max-width:62ch}
+  .copy h2{font-size:clamp(24px,6.2vw,36px);margin-bottom:.35em}
+  .copy p{font-size:15px;margin-bottom:.5em}
+  .copy pre.yaml{max-height:30vh}
+  .vis{height:auto}
+  .vis>svg{height:auto;max-height:64vh}
+}
+@media (max-width:600px) and (orientation:portrait){.rotate-hint{display:block}.cards{grid-template-columns:1fr}.card{min-height:130px}}
+@media (max-width:480px){.count{display:none}.btn{width:40px;height:40px}.btn.play{width:46px;height:46px}.brand span{font-size:14px}.where{font-size:13px}}
+@media (prefers-reduced-motion:reduce){
+  .scene,.scene.past,.scene.active{transform:none!important}
+  .scene{transition:opacity .25s ease,visibility 0s linear .25s}
+  .scene.active{transition:opacity .25s ease,visibility 0s}
+  .scene.on *{animation-duration:1ms!important;animation-iteration-count:1!important}
+  .card-inner{transition:none}
+}
+
+.vis .podseam{fill:none;stroke:rgba(255,255,255,.32);stroke-width:2.5;stroke-linecap:round}
+.vis .tagb{fill:var(--surface);stroke-width:2}
+.vis .deskbody{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+.vis .clippaper{fill:var(--surface)}
+.vis .clipclip{fill:var(--ink-2)}
+.vis .lbl{fill:var(--note)}
+.vis .lbltxt{fill:var(--note-ink)}
+.vis .nodebox{fill:var(--net);stroke:var(--ink);stroke-width:2.5}
+.vis .door{fill:var(--client);stroke:var(--ink);stroke-width:2}
+.vis .road{fill:none;stroke:var(--line);stroke-width:22;stroke-linecap:round}
+.vis .roadmid{fill:none;stroke:var(--surface);stroke-width:2.5;stroke-dasharray:10 10}
+.vis .rope{fill:none;stroke:var(--bad);stroke-width:7;stroke-linecap:round}
+.vis .stanchion{fill:var(--ink-2)}
+.vis .pipe2{fill:none;stroke:var(--teal);stroke-width:14;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:.28}
+.vis .flow{fill:none;stroke:var(--teal);stroke-width:4;stroke-dasharray:6 10;stroke-linecap:round}
+.vis .stop{fill:var(--surface);stroke:var(--ink-2);stroke-width:2.5}
+.vis .cniband{fill:var(--teal);fill-opacity:.1;stroke:var(--teal);stroke-width:2}
+.vis .valve{fill:var(--surface);stroke:var(--ink);stroke-width:2.5}
+.vis .brk{fill:none;stroke-width:2}
+@keyframes k-flow16{to{stroke-dashoffset:-32}}
+.on .flow.fade{animation:k-fade .5s ease var(--d,0s) both,k-flow16 .9s linear var(--d,0s) infinite}
+.on .flow.inout{animation:k-fade .5s ease var(--d,0s) both,k-out .35s ease var(--o,9s) forwards,k-flow16 .9s linear var(--d,0s) infinite}
+.take{gap:clamp(8px,1.5vh,18px)}
+.take svg{max-height:52px}
+.copy h1.long{font-size:clamp(36px,4.2vw,64px)}
+@keyframes k-unwind{from{stroke-dashoffset:0}to{stroke-dashoffset:1}}
+.on .unwind{animation:k-unwind var(--dur,3s) linear var(--d,0s) both}
+@keyframes k-spin{to{transform:rotate(360deg)}}
+.vis .spin{transform-box:fill-box;transform-origin:center}
+.on .spin{animation:k-spin 2.4s linear var(--d,0s) infinite}
+@keyframes k-ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+.vis .ringy{transform-box:fill-box;transform-origin:center}
+.on .ringy{animation:k-ring .22s linear var(--d,0s) 6}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 30 22" aria-hidden="true"><rect x="2" y="4" width="26" height="14" rx="3" fill="var(--ok)"/><rect x="6" y="8" width="8" height="6" rx="1" fill="#fff" fill-opacity=".85"/><rect x="16" y="8" width="8" height="6" rx="1" fill="#fff" fill-opacity=".85"/><path d="M6 18V21M11 18V21M16 18V21M21 18V21" stroke="var(--ok)" stroke-width="2"/></svg><span>Cloud GPUs, explained</span></div>
+    <div class="where" id="chap"></div>
+  </header>
+  <main class="stage" id="stage"></main>
+  <nav class="controls" aria-label="Explainer controls">
+    <button class="btn" id="prev" aria-label="Previous scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="btn play" id="play" aria-label="Start auto-play" aria-pressed="false"></button>
+    <button class="btn" id="next" aria-label="Next scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div class="track" id="track"></div>
+    <span class="count" id="count"></span>
+    <button class="btn" id="replay" aria-label="Replay this scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
+  </nav>
+  <div class="sr" aria-live="polite" id="live"></div>
+</div>
+<script>
+const I=n=>'\u00A0'.repeat(n);
+const S=o=>{const p=[];for(const k in o){const v=o[k];if(v==null)continue;const sec=['d','o','dur'].includes(k),px=['tx','ty','dx','dy'].includes(k);p.push(`--${k}:${v}${sec?'s':px?'px':''}`)}return p.length?`style="${p.join(';')}"`:''};
+const G=(inner,o={})=>{const{x,y,an,...v}=o;let g=an?`<g class="${an}" ${S(v)}>${inner}</g>`:inner;if(x!=null||y!=null)g=`<g transform="translate(${x||0} ${y||0})">${g}</g>`;return g};
+const T=(x,y,s,o={})=>{const{c='',a,an='fade',d=0,o:oo}=o;return `<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''} class="${c} ${an}" ${an?S({d,o:oo}):''}>${s}</text>`};
+const svg=(inner,label)=>`<svg viewBox="0 0 800 500" role="img" aria-label="${label}" xml:space="preserve">${inner}</svg>`;
+let UID=0;
+
+function face(m,w,h){
+  const a=w*.36,b=w*.64,ey=h*.56,mx=w/2,my=h*.75;
+  if(m==='sleepy')return `<path class="lid" d="M${a-7} ${ey}q7 5 14 0M${b-7} ${ey}q7 5 14 0"/><path class="mouth" d="M${mx-5} ${my}h10"/>`;
+  const eyes=`<circle cx="${a}" cy="${ey}" r="8" class="eye"/><circle cx="${a+1}" cy="${ey+1}" r="3.8" class="pupil"/><circle cx="${b}" cy="${ey}" r="8" class="eye"/><circle cx="${b+1}" cy="${ey+1}" r="3.8" class="pupil"/>`;
+  const M={happy:`<path class="mouth" d="M${mx-11} ${my-3}q11 10 22 0"/>`,sad:`<path class="mouth" d="M${mx-10} ${my+4}q10 -9 20 0"/>`,flat:`<path class="mouth" d="M${mx-8} ${my}h16"/>`,worried:`<path class="mouth" d="M${mx-11} ${my+2}q5.5 -5 11 0q5.5 5 11 0"/>`,wow:`<ellipse class="mouth" cx="${mx}" cy="${my}" rx="5" ry="6"/>`};
+  return eyes+(M[m]||M.happy);
+}
+const ZZ=w=>`<text x="${w-26}" y="14" class="zz" style="--d:0s">z</text><text x="${w-14}" y="4" class="zz" style="--d:.8s">z</text><text x="${w-2}" y="-6" class="zz" style="--d:1.6s">Z</text>`;
+
+function crate({x=0,y=0,w=140,h=96,k='web',name='',sub='',mood='happy',m2,t2,m3,t3,an='',v={},s=1,ghost=false,extra=''}={}){
+  const fg=ghost?(k==='client'?'var(--client-ink)':`var(--${k})`):(k==='client'?'var(--on-client)':'#fff');
+  let r='';for(let i=16;i<w-8;i+=16)r+=`M${i} 30V${h-8}`;
+  const seq=[[mood,0]];if(m2)seq.push([m2,t2]);if(m3)seq.push([m3,t3]);
+  let faces='';
+  seq.forEach(([m,t],i)=>{const nx=seq[i+1];let cls='',st={};
+    if(i>0){cls='fade';st.d=t}
+    if(nx){cls=cls?'inout':'out';st.o=nx[1]}
+    faces+=`<g${cls?` class="${cls}" ${S(st)}`:''}>${face(m,w,h)}${m==='sleepy'?ZZ(w):''}</g>`;});
+  const body=ghost?`<rect width="${w}" height="${h}" rx="14" class="ghost" style="stroke:var(--${k});fill:var(--${k})"/>`
+    :`<rect width="${w}" height="${h}" rx="14" style="fill:var(--${k})"/><path d="${r}" class="ridge"/><path d="M8 27H${w-8}" class="capline"/>`;
+  let g=`<g class="${ghost?'ghostf':''}" style="--fg:${fg}">${body}${name?`<text x="12" y="19" class="cname">${name}</text>`:''}${sub?`<text x="${w-10}" y="18" text-anchor="end" class="csub">${sub}</text>`:''}${faces}${extra}</g>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}">${g}</g>`;
+}
+
+function drum({x=0,y=0,w=130,h=110,label='postgres_data',an='',v={},fs=12,ring=.5,extra=''}={}){
+  const rx=w/2,ry=13,ry2=Math.round(h*ring);
+  let g=`<path d="M0 ${ry}V${h-ry}A${rx} ${ry} 0 0 0 ${w} ${h-ry}V${ry}" style="fill:var(--vol)"/><ellipse cx="${rx}" cy="${ry}" rx="${rx}" ry="${ry}" style="fill:var(--vol)"/><ellipse cx="${rx}" cy="${ry}" rx="${rx}" ry="${ry}" fill="#fff" fill-opacity=".28"/><path d="M0 ${ry2}A${rx} ${ry} 0 0 0 ${w} ${ry2}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>${label?`<text x="${rx}" y="${h-12}" text-anchor="middle" class="m b wht" style="font-size:${fs}px">${label}</text>`:''}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+
+function bubPath(W,H,tail,tp){
+  const top=tail==='tl'?`H${tp}L${tp+4} -12L${tp+14} 0H${W-12}`:`H${W-12}`;
+  const bot=tail==='bl'?`H${tp+14}L${tp+4} ${H+12}L${tp} ${H}H12`:`H12`;
+  return `M12 0${top}Q${W} 0 ${W} 12V${H-12}Q${W} ${H} ${W-12} ${H}${bot}Q0 ${H} 0 ${H-12}V12Q0 0 12 0Z`;
+}
+function bubble(x,y,txt,{w,c='var(--ink)',fs=14,mono=true,tail='bl',tp=16,an='pop',d=0,o}={}){
+  const plain=txt.replace(/<[^>]+>/g,'').replace(/&[a-z#0-9]+;/g,'x');
+  const W=w||Math.round(plain.length*fs*(mono?.6:.56)+26),H=fs+18;
+  const inner=`<path d="${bubPath(W,H,tail,tp)}" class="bub" style="stroke:${c}"/><text x="13" y="${(H/2+fs*.36).toFixed(1)}" class="${mono?'m ':''}b" style="fill:${c};font-size:${fs}px">${txt}</text>`;
+  let a=an;if(o!=null)a=an==='pop'?'popout':an==='fade'?'inout':an;
+  return G(inner,{x,y,an:a,d,o});
+}
+
+function arrow(p,{c='var(--ink)',d=0,dur=.7,w=2.5,dash=false}={}){
+  let path,fx,fy;const{x1,y1,x2,y2,q,c1,c2,poly}=p;let ex=x2,ey=y2;
+  if(poly){path='M'+poly.map(pt=>pt.join(' ')).join('L');const n=poly.length;[ex,ey]=poly[n-1];[fx,fy]=poly[n-2]}
+  else if(c1){path=`M${x1} ${y1}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${x2} ${y2}`;[fx,fy]=c2}
+  else if(q){path=`M${x1} ${y1}Q${q[0]} ${q[1]} ${x2} ${y2}`;[fx,fy]=q}
+  else{path=`M${x1} ${y1}L${x2} ${y2}`;fx=x1;fy=y1}
+  const ang=Math.atan2(ey-fy,ex-fx),L=12;
+  const h1=[ex+L*Math.cos(ang+2.55),ey+L*Math.sin(ang+2.55)],h2=[ex+L*Math.cos(ang-2.55),ey+L*Math.sin(ang-2.55)];
+  const head=`<path d="M${h1[0].toFixed(1)} ${h1[1].toFixed(1)}L${ex} ${ey}L${h2[0].toFixed(1)} ${h2[1].toFixed(1)}" class="ahead fade" style="stroke:${c};stroke-width:${w};--d:${(d+dur*.8).toFixed(2)}s"/>`;
+  const line=dash?`<path d="${path}" class="aline dashy fade" style="stroke:${c};stroke-width:${w};--d:${d}s"/>`
+    :`<path d="${path}" pathLength="1" class="aline draw" style="stroke:${c};stroke-width:${w};--d:${d}s;--dur:${dur}s"/>`;
+  return `<g>${line}${head}</g>`;
+}
+const packet=(x1,y1,x2,y2,{d=0,dur=.8,c='var(--web)',r=7}={})=>`<circle cx="${x1}" cy="${y1}" r="${r}" class="travel" style="fill:${c};--d:${d}s;--dur:${dur}s;--tx:${x2-x1}px;--ty:${y2-y1}px"/>`;
+
+function icon(t,x,y,{d=0,o,r=14,an='pop'}={}){
+  const s=r/14;
+  const sym={
+    kept:`<circle r="14" class="ic-ok-o"/><path d="M-6 0l4 4 8-8" class="ic-ok-s"/>`,
+    yes:`<circle r="14" class="okf"/><path d="M-6 0l4 4 8-8" class="ic-w"/>`,
+    no:`<circle r="14" class="badf"/><path d="M-5 -5l10 10M5 -5l-10 10" class="ic-w"/>`,
+    stop:`<circle r="14" class="mutf"/><path d="M-3.5 -5v10M3.5 -5v10" class="ic-w"/>`,
+    play:`<circle r="14" class="okf"/><path d="M-3.5 -6L6 0L-3.5 6Z" class="ic-wf"/>`,
+    restart:`<circle r="14" style="fill:var(--web)"/><path d="M6 1.5A6.2 6.2 0 1 1 3.6 -5" class="ic-w"/><path d="M4.5 -9.5L4 -4.6L-0.8 -5.6" class="ic-w"/>`,
+    plus:`<circle r="14" class="okf"/><path d="M0 -6V6M-6 0H6" class="ic-w"/>`,
+    warn:`<circle r="14" class="warnf"/><path d="M0 -6.5V1.5" class="ic-w"/><circle cy="6" r="1.7" class="ic-wf"/>`
+  }[t];
+  const a=o!=null?(an==='pop'?'popout':an):an;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}"><g class="${a}" ${S({d,o})}>${sym}</g></g>`;
+}
+function typed(x,y,str,{fs=15,d=0,dur=1,c=''}={}){
+  const id='clip'+(UID++),w=str.length*fs*.6+6;
+  return `<clipPath id="${id}"><rect x="${x-2}" y="${y-fs}" width="${w}" height="${fs*1.5}" class="typing" style="--d:${d}s;--dur:${dur}s;animation-timing-function:steps(${str.length},end)"/></clipPath><text x="${x}" y="${y}" class="m ${c}" clip-path="url(#${id})" style="font-size:${fs}px">${str}</text>`;
+}
+function browser(x,y,w,h,addr,o={}){
+  return G(`<rect width="${w}" height="${h}" rx="10" class="panel"/><path d="M0 22H${w}" class="sep"/><circle cx="12" cy="11" r="3.5" class="badf"/><circle cx="24" cy="11" r="3.5" class="warnf"/><circle cx="36" cy="11" r="3.5" class="okf"/><rect x="8" y="32" width="${w-16}" height="24" rx="6" class="codebg"/><text x="16" y="49" class="m f12">${addr}</text>`,{x,y,...o});
+}
+const glass=(x,y,w,h,k,label,o={})=>G(`<rect width="${w}" height="${h}" rx="16" class="glass" style="stroke:var(--${k});fill:var(--${k})"/><path d="M0 16Q0 0 16 0H${label.length*8.2+30}V28H0Z" style="fill:var(--${k})"/><text x="14" y="19" class="f14 b" style="fill:${k==='client'?'var(--on-client)':'#fff'}">${label}</text>`,{x,y,...o});
+const codeLine=(x,y,s,c='')=>`<text x="${x}" y="${y}" class="m ${c}">${s}</text>`;
+// ---------- Day 10 helpers ----------
+function faceSeq(seq,w,h){let f='';seq.forEach(([m,t],i)=>{const nx=seq[i+1];let cls='',st={};if(i>0){cls='fade';st.d=t}if(nx){cls=cls?'inout':'out';st.o=nx[1]}f+=`<g${cls?` class="${cls}" ${S(st)}`:''}>${face(m,w,h)}${m==='sleepy'?ZZ(w):''}</g>`});return f}
+function pod({x=0,y=0,w=104,h=74,k='web',ip='',mood='happy',m2,t2,m3,t3,an='',v={},s=1,ghost=false,extra='',under=''}={}){
+  const fg=ghost?(k==='client'?'var(--client-ink)':`var(--${k})`):(k==='client'?'var(--on-client)':'#fff');
+  const r=Math.min(h/2,34),seq=[[mood,0]];if(m2)seq.push([m2,t2]);if(m3)seq.push([m3,t3]);
+  const body=ghost?`<rect width="${w}" height="${h}" rx="${r}" class="ghost" style="stroke:var(--${k});fill:var(--${k})"/>`
+    :`<rect width="${w}" height="${h}" rx="${r}" style="fill:var(--${k})"/><path d="M${(r*.75).toFixed(1)} 12Q${w/2} 2 ${(w-r*.75).toFixed(1)} 12" class="podseam"/>`;
+  let g=`<g class="${ghost?'ghostf':''}" style="--fg:${fg}">${body}${faceSeq(seq,w,h)}${extra}</g>${ip?`<text x="${w/2}" y="${h+17}" text-anchor="middle" class="m f12 mut">${ip}</text>`:''}${under}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}">${g}</g>`;
+}
+const tagW=t=>Math.round(t.length*7.2+26);
+const tagD=w=>`M0 12L9.5 1.5Q11 0 13 0H${w-5}Q${w} 0 ${w} 5V19Q${w} 24 ${w-5} 24H13Q11 24 9.5 22.5Z`;
+const tagRaw=(t,k='ink-2')=>`<path d="${tagD(tagW(t))}" class="tagb" style="stroke:var(--${k})"/><circle cx="11" cy="12" r="2.5" style="fill:var(--${k})"/><text x="19" y="16.5" class="m f12">${t}</text>`;
+const tag=(x,y,t,{k='ink-2',an='fade',d=0,o}={})=>G(tagRaw(t,k),{x,y,an:o!=null?'inout':an,d,o});
+const tagHL=(x,y,t,ok,{d=0,o}={})=>{const c=ok?'ok':'bad';return `<path transform="translate(${x} ${y})" d="${tagD(tagW(t))}" class="${o!=null?'inout':'fade'}" style="fill:var(--${c});fill-opacity:.18;stroke:var(--${c});stroke-width:3;--d:${d}s${o!=null?`;--o:${o}s`:''}"/>`};
+function desk({x=0,y=0,w=170,name='Service: web',ip='',sub='',an='',v={},s=1,extra=''}={}){
+  let g=`<path d="M30 28V46M${w-30} 28V46" style="stroke:var(--ink-2);stroke-width:3"/><rect x="6" width="${w-12}" height="30" rx="8" class="inkf"/><text x="${w/2}" y="20" text-anchor="middle" class="f14 b inv">${name}</text><path d="M${w-64} 46a11 11 0 0 1 22 0Z" style="fill:var(--client)"/><circle cx="${w-53}" cy="33" r="2.6" style="fill:var(--client)"/><rect y="45" width="${w}" height="11" rx="4" class="inkf"/><rect x="8" y="56" width="${w-16}" height="58" rx="6" class="deskbody"/>${ip?`<text x="${w/2}" y="${sub?81:90}" text-anchor="middle" class="m f14 b">${ip}</text>`:''}${sub?`<text x="${w/2}" y="${ip?101:90}" text-anchor="middle" class="f12 mut">${sub}</text>`:''}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}">${g}</g>`;
+}
+function clip({x=0,y=0,w=210,h=160,title='EndpointSlice',an='',v={},extra=''}={}){
+  let g=`<rect width="${w}" height="${h}" rx="10" class="inkf"/><rect x="8" y="12" width="${w-16}" height="${h-20}" rx="4" class="clippaper"/><rect x="${w/2-28}" y="-7" width="56" height="18" rx="5" class="clipclip"/><text x="20" y="38" class="f13 b">${title}</text><path d="M20 48H${w-20}" class="sep"/>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function book({x=0,y=0,w=160,h=96,title='CoreDNS',sub='10.96.0.10',an='',v={},extra=''}={}){
+  let g=`<rect x="7" y="7" width="${w}" height="${h}" rx="8" style="fill:var(--note)"/><rect width="${w}" height="${h}" rx="8" class="inkf"/><path d="M18 6V${h-6}" style="stroke:var(--paper);stroke-opacity:.3;stroke-width:3"/><text x="30" y="${h/2-3}" class="f17 b inv">${title}</text>${sub?`<text x="30" y="${h/2+19}" class="m f12 inv" opacity=".78">${sub}</text>`:''}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function letterG(label=''){const w=Math.round(label.length*7.2+16);
+  return `<rect x="-14" y="-10" width="28" height="20" rx="3" class="paper"/><path d="M-14 -9L0 2L14 -9" class="paperfold"/>${label?`<rect x="${-w/2}" y="-40" width="${w}" height="22" rx="6" class="lbl"/><text x="0" y="-25" text-anchor="middle" class="m f12 b lbltxt">${label}</text>`:''}`}
+const sendL=(x1,y1,x2,y2,{d=0,dur=.8,label=''}={})=>`<g transform="translate(${x1} ${y1})"><g class="travel" ${S({d,dur,tx:x2-x1,ty:y2-y1})}>${letterG(label)}</g></g>`;
+const svcChip=(x,y,name,{w=170,an='pop',d=0}={})=>G(`<rect width="${w}" height="44" rx="12" class="deskbody"/><path d="M13 30a10 10 0 0 1 20 0Z" style="fill:var(--client)"/><rect x="10" y="29" width="26" height="4" rx="2" class="inkf"/><text x="44" y="28" class="f14 b">${name}</text>`,{x,y,an,d});
+const shieldP=`<path d="M0 -17L14 -11V0C14 9 7 15 0 18C-7 15 -14 9 -14 0V-11Z" class="inkf"/><path d="M-6 0l4 4 8-8" style="fill:none;stroke:var(--paper);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"/>`;
+const shield=(x,y,{s=1,an='pop',d=0}={})=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="${an}" ${S({d})}>${shieldP}</g></g>`;
+const pill=(x,y,txt,{c='ok',an='pop',d=0}={})=>{const w=Math.round(txt.length*7.6+30);return G(`<rect width="${w}" height="24" rx="12" class="pill" style="stroke:var(--${c})"/><circle cx="13" cy="12" r="4.5" style="fill:var(--${c})"/><text x="23" y="16.5" class="f13 b">${txt}</text>`,{x,y,an,d})};
+const chipT=(t,w)=>`<rect x="${-w/2}" y="-12" width="${w}" height="24" rx="12" class="lbl"/><text x="0" y="5" text-anchor="middle" class="m f12 b lbltxt">${t}</text>`;
+const flyChip=(x1,y1,x2,y2,t,{d=0,dur=.8}={})=>`<g transform="translate(${x1} ${y1})"><g class="travel" ${S({d,dur,tx:x2-x1,ty:y2-y1})}>${chipT(t,Math.round(t.length*7.2+22))}</g></g>`;
+// ---------- Day 11 helpers ----------
+function ticket({x=0,y=0,w=170,h=96,title='PVC',lines=[],an='',v={},extra='',k='client'}={}){
+  const n=9,m=h/2;
+  const d=`M10 0H${w-10}Q${w} 0 ${w} 10V${m-n}A${n} ${n} 0 0 0 ${w} ${m+n}V${h-10}Q${w} ${h} ${w-10} ${h}H10Q0 ${h} 0 ${h-10}V${m+n}A${n} ${n} 0 0 0 0 ${m-n}V10Q0 0 10 0Z`;
+  let g=`<path d="${d}" class="paper"/><path d="M10 1H${w-10}Q${w-1} 1 ${w-1} 10V12H1V10Q1 1 10 1Z" style="fill:var(--${k})"/><text x="14" y="${m-9}" class="m f13 b">${title}</text><path d="M${n+5} ${m}H${w-n-5}" class="sep" style="stroke-dasharray:4 4"/>${lines.map((l,i)=>`<text x="14" y="${m+22+i*18}" class="m f12">${l}</text>`).join('')}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function pad({x=0,y=0,w=120,h=86,title='emptyDir',lines=[],an='',v={},extra=''}={}){
+  let rings='';for(let i=14;i<=w-20;i+=22)rings+=`<rect x="${i}" y="-6" width="6" height="14" rx="3" class="inkf"/>`;
+  let g=`<rect width="${w}" height="${h}" rx="8" style="fill:var(--note)"/>${rings}<text x="12" y="28" class="m f12 b lbltxt">${title}</text>${lines.map((l,i)=>`<text x="12" y="${50+i*18}" class="m f12 lbltxt">${l}</text>`).join('')}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function rack({x=0,y=0,w=110,h=90,label='backing storage',an='',v={}}={}){
+  const sh=(h-20)/3;let g=`<rect width="${w}" height="${h}" rx="10" style="fill:var(--ink-2)"/>`;
+  for(let i=0;i<3;i++){const yy=10+i*sh;g+=`<rect x="10" y="${yy}" width="${w-20}" height="${sh-6}" rx="4" fill="#fff" fill-opacity=".16"/><circle cx="${w-22}" cy="${yy+(sh-6)/2}" r="3.5" class="okf"/>`}
+  if(label)g+=`<text x="${w/2}" y="${h+18}" text-anchor="middle" class="f12 mut">${label}</text>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function menuCard({x=0,y=0,w=200,h=150,title='StorageClass',rows='',an='',v={}}={}){
+  let g=`<rect width="${w}" height="${h}" rx="12" class="panel"/><path d="M12 0H${w-12}Q${w} 0 ${w} 12V32H0V12Q0 0 12 0Z" class="inkf"/><text x="14" y="21" class="f14 b inv">${title}</text>${rows}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const HAT=w=>`<path d="M${w/2-36} -2Q${w/2-46} -20 ${w/2-28} -24Q${w/2-20} -40 ${w/2} -32Q${w/2+18} -42 ${w/2+28} -24Q${w/2+46} -20 ${w/2+36} -2Z" style="fill:#fff;stroke:var(--ink);stroke-width:2;stroke-linejoin:round"/>`;
+const nodeBox=(x,y,w,h,label,o={})=>G(`<rect width="${w}" height="${h}" rx="14" class="nodebox"/><text x="12" y="22" class="f13 b">${label}</text>`,{x,y,...o});
+const jersey=n=>`<circle cx="16" cy="16" r="12" class="stop"/><text x="16" y="21" text-anchor="middle" class="f13 b">${n}</text>`;
+const fileI=`<path d="M0 3Q0 0 3 0H12L18 6V21Q18 24 15 24H3Q0 24 0 21Z" class="paper"/><path d="M12 0.5V6H17.5" class="paperfold"/>`;
+const fileChip=(x,y,name,{an='fade',d=0,o,c=''}={})=>G(`${fileI}<text x="26" y="17" class="m f13 ${c}">${name}</text>`,{x,y,an:o!=null?'inout':an,d,o});
+const flyFile=(x1,y1,x2,y2,name='',{d=0,dur=.9}={})=>`<g transform="translate(${x1} ${y1})"><g class="travel" ${S({d,dur,tx:x2-x1,ty:y2-y1})}>${fileI}${name?`<text x="24" y="16" class="m f12 b">${name}</text>`:''}</g></g>`;
+const PENCIL=`<path d="M-7 7L-6 2L4 -8L8 -4L-2 6Z" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round"/>`;
+const EYE=`<path d="M-10 0Q0 -8 10 0Q0 8 -10 0Z" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle r="3" class="inkf"/>`;
+const LOCK=`<path d="M-6 -2V-7A6 6 0 0 1 6 -7V-2" style="fill:none;stroke:var(--ink);stroke-width:2.5"/><rect x="-9" y="-3" width="18" height="15" rx="3" class="inkf"/>`;
+const TRASH=`<rect x="-6" y="0" width="72" height="10" rx="3" class="inkf"/><rect x="22" y="-6" width="16" height="8" rx="2" class="inkf"/><path d="M2 14H58L54 76H6Z" style="fill:var(--surface);stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round"/><path d="M20 26V64M30 26V64M40 26V64" style="stroke:var(--ink-2);stroke-width:2.5"/>`;
+const sym=(g,x,y,{d=0,an='pop',s=1}={})=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="${an}" ${S({d})}>${g}</g></g>`;
+const STAIRS=`<rect x="0" y="34" width="15" height="14" rx="3" style="fill:var(--web)"/><rect x="16" y="23" width="15" height="25" rx="3" style="fill:var(--teal)"/><rect x="32" y="12" width="15" height="36" rx="3" style="fill:var(--db)"/><rect x="48" y="1" width="15" height="47" rx="3" style="fill:var(--vol)"/>`;
+const term=(x,y,w,h,L,{fs=12,lh=24,top=26,d=0}={})=>G(`<rect width="${w}" height="${h}" rx="12" class="codebg"/>`+L.map(([t,c,dd],i)=>T(16,top+i*lh,t.replace(/ /g,'\u00A0'),{c:`m f${fs} ${c}`,d:dd})).join(''),{x,y,an:'fade',d});
+const chipsRow=(x,y,arr,{maxX=380,d=0,k='line'}={})=>{let s='',cx=x,cy=y;arr.forEach((t,i)=>{const w=Math.round(t.length*6.9+22);if(cx+w>maxX){cx=x;cy+=36}s+=G(`<rect width="${w}" height="28" rx="14" class="pill" style="stroke:var(--${k})"/><text x="${w/2}" y="19" text-anchor="middle" class="f13">${t}</text>`,{x:cx,y:cy,an:'pop',d:d+i*.15});cx+=w+8});return s};
+// ---------- Day 12 helpers ----------
+const LOCKW=`<path d="M-6 -2V-7A6 6 0 0 1 6 -7V-2" style="fill:none;stroke:#fff;stroke-width:2.5"/><rect x="-9" y="-3" width="18" height="15" rx="3" fill="#fff"/>`;
+function cfgCard({x=0,y=0,w=240,kind='cm',name='inference-config',rows=[],rh=24,an='',v={},extra=''}={}){
+  const k=kind==='cm'?'teal':'db',h=46+rows.length*rh;
+  let g=`<rect width="${w}" height="${h}" rx="12" class="panel"/><path d="M12 0H${w-12}Q${w} 0 ${w} 12V34H0V12Q0 0 12 0Z" style="fill:var(--${k})"/>${kind==='sec'?`<g transform="translate(${w-20} 18) scale(.75)">${LOCKW}</g>`:''}<text x="14" y="22" class="f13 b wht">${kind==='cm'?'ConfigMap':'Secret'}: ${name}</text>`;
+  rows.forEach(([kk,vv],i)=>{g+=`<text x="14" y="${58+i*rh}" class="m f12"><tspan class="b">${kk}</tspan><tspan class="mut">: </tspan>${vv}</text>`});
+  g+=extra;if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const polaroid=(x,y,lines,{w=170,an='pop',d=0,o,label='photo at start'}={})=>{const h=40+lines.length*22+28;return G(`<rect width="${w}" height="${h}" rx="4" style="fill:#fff;stroke:var(--ink);stroke-width:2"/><rect x="10" y="10" width="${w-20}" height="${h-44}" rx="2" style="fill:#1F2449"/>${lines.map((l,i)=>`<text x="20" y="${36+i*22}" class="m f13 b" style="fill:#FFE38A">${l}</text>`).join('')}<text x="${w/2}" y="${h-12}" text-anchor="middle" class="f12" style="fill:#18203F">${label}</text>`,{x,y,an:an?(o!=null?'popout':an):'',d,o})};
+const liveWin=(x,y,w,h,title,o={})=>G(`<rect width="${w}" height="${h}" rx="10" class="panel"/><path d="M10 0H${w-10}Q${w} 0 ${w} 10V26H0V10Q0 0 10 0Z" class="codebg"/><circle cx="14" cy="13" r="4" class="badf"/><circle cx="28" cy="13" r="4" class="warnf"/><circle cx="42" cy="13" r="4" class="okf"/><text x="56" y="18" class="m f11 mut">${title}</text>`,{x,y,...o});
+const DISGUISE=`<circle cx="-15" cy="0" r="11" style="fill:var(--surface);fill-opacity:.2;stroke:var(--ink);stroke-width:3"/><circle cx="15" cy="0" r="11" style="fill:var(--surface);fill-opacity:.2;stroke:var(--ink);stroke-width:3"/><path d="M-4 0Q0 -4 4 0M-26 -2L-34 -6M26 -2L34 -6" style="fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round"/><path d="M-22 20Q-11 12 0 18Q11 12 22 20Q11 26 0 22Q-11 26 -22 20Z" class="inkf"/>`;
+const room=(x,y,w,h,name,o={})=>{const tw=Math.round((11+name.length)*8.1+30);return G(`<rect width="${w}" height="${h}" rx="16" class="nodebox"/><path d="M16 0H${tw}V30H0V16Q0 0 16 0Z" class="inkf"/><text x="14" y="20" class="f13 b inv">namespace: ${name}</text>`,{x,y,...o})};
+const BOLT=`<path d="M8 0L0 18H8L4 34L20 12H11L16 0Z" style="fill:var(--warn);stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round"/>`;
+const pillT=(x,y,t,{k='line',an='pop',d=0,o,c='f13'}={})=>{const w=Math.round(t.length*6.9+28);return G(`<rect width="${w}" height="32" rx="16" class="pill" style="stroke:var(--${k})"/><text x="14" y="21" class="${c}">${t}</text>`,{x,y,an:o!=null?'popout':an,d,o})};
+const valX=k=>14+(k.length+2)*7.2;
+// ---------- Day 13 helpers ----------
+function nodeCard({x=0,y=0,w=200,h=150,name='node',k='ink',an='',v={},extra=''}={}){
+  const head=k==='ink'?'class="inkf"':`style="fill:var(--${k})"`,tc=k==='ink'?'class="f13 b inv"':(k==='client'?'class="f13 b" style="fill:var(--on-client)"':'class="f13 b wht"');
+  let g=`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><path d="M14 0H${w-14}Q${w} 0 ${w} 14V30H0V14Q0 0 14 0Z" ${head}/><text x="14" y="21" ${tc}>${name}</text>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function signRaw(t){const w=Math.round(t.length*7.2+24);let st='';for(let i=4;i<w-12;i+=12)st+=`M${i} 12L${i+8} 0`;return `<rect width="${w}" height="44" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><path d="M6 1H${w-6}Q${w-1} 1 ${w-1} 6V12H1V6Q1 1 6 1Z" style="fill:var(--warn)"/><path d="${st}" style="stroke:var(--ink);stroke-width:2.5"/><text x="12" y="33" class="m f12 b">${t}</text>`}
+const sign=(x,y,t,{an='pop',d=0,o}={})=>G(signRaw(t),{x,y,an:o!=null?'popout':an,d,o});
+function badgeRaw(t,k='ok'){const w=Math.round(t.length*6.6+44);return `<rect width="${w}" height="34" rx="8" style="fill:var(--surface);stroke:var(--${k});stroke-width:2.5"/><rect width="14" height="34" rx="6" style="fill:var(--${k})"/><circle cx="7" cy="9" r="2.5" style="fill:var(--surface)"/><text x="24" y="22" class="m f11 b">${t}</text>`}
+const badge=(x,y,t,{k='ok',an='pop',d=0,o}={})=>G(badgeRaw(t,k),{x,y,an:o!=null?'popout':an,d,o});
+function pizza(cx,cy,r,frac,{d=0}={}){let wedge;
+  if(frac>=1)wedge=`<circle cx="${cx}" cy="${cy}" r="${r-4}" style="fill:var(--warn)"/><circle cx="${cx-12}" cy="${cy-10}" r="5" class="badf"/><circle cx="${cx+14}" cy="${cy-4}" r="5" class="badf"/><circle cx="${cx-2}" cy="${cy+14}" r="5" class="badf"/>`;
+  else{const a=-Math.PI/2+frac*2*Math.PI,x2=cx+(r-4)*Math.cos(a),y2=cy+(r-4)*Math.sin(a),lg=frac>.5?1:0;wedge=`<path d="M${cx} ${cy}L${cx} ${cy-r+4}A${r-4} ${r-4} 0 ${lg} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}Z" style="fill:var(--warn);stroke:var(--client-ink);stroke-width:2;stroke-linejoin:round"/>`}
+  return G(`<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:5 5"/>${wedge}${frac>=1?`<circle cx="${cx}" cy="${cy}" r="${r-2}" style="fill:none;stroke:var(--client-ink);stroke-width:4"/>`:''}`,{an:'pop',d});}
+const BALLOON=`<ellipse cx="0" cy="0" rx="24" ry="30" style="fill:var(--vol)"/><ellipse cx="-8" cy="-10" rx="6" ry="9" fill="#fff" fill-opacity=".35"/><path d="M-4 29L4 29L0 35Z" style="fill:var(--vol)"/><path d="M0 35Q8 48 0 60" style="fill:none;stroke:var(--ink-2);stroke-width:2"/>`;
+const FUNNEL=`<path d="M0 0H60L38 26V46L22 54V26Z" style="fill:var(--teal)"/>`;
+const MAG=`<circle cx="20" cy="20" r="15" style="fill:var(--surface);stroke:var(--ink);stroke-width:5"/><path d="M31 31L46 46" style="stroke:var(--ink);stroke-width:7;stroke-linecap:round"/>`;
+const TARGET=`<circle r="16" style="fill:none;stroke:var(--web);stroke-width:4"/><circle r="8" style="fill:none;stroke:var(--web);stroke-width:4"/><circle r="3" style="fill:var(--web)"/>`;
+const miniPod=(x,y,k='web')=>`<g transform="translate(${x} ${y})"><rect width="32" height="24" rx="8" style="fill:var(--${k})"/><circle cx="11" cy="12" r="3" fill="#fff"/><circle cx="21" cy="12" r="3" fill="#fff"/></g>`;
+// ---------- Day 14 helpers ----------
+const ptick=(x,y,ok,{d=0,r=8}={})=>`<circle cx="${x}" cy="${y}" r="${r}" class="pop" style="fill:var(--${ok?'ok':'bad'});--d:${d}s"/>`;
+const CLOCK=`<circle r="10" class="warnf"/><path d="M0 -6V0L4 3" style="fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round"/>`;
+const ptag=(x,y,name,k,{d=0,an='pop'}={})=>G(`<rect width="${Math.round(name.length*8.2+24)}" height="26" rx="13" style="fill:var(--${k})"/><text x="12" y="18" class="f13 b wht">${name}</text>`,{x,y,an,d});
+const spill=(x,y,txt,k='ok',{d=0,o,an}={})=>{const w=Math.round(txt.length*7.6+30);return G(`<rect width="${w}" height="24" rx="12" class="pill" style="stroke:var(--${k})"/><circle cx="13" cy="12" r="4.5" style="fill:var(--${k})"/><text x="23" y="16.5" class="f13 b">${txt}</text>`,{x,y,an:an||(o!=null?'inout':'pop'),d,o})};
+const pbox=(x,y,w,h,k,t,q,d)=>G(`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:3"/><rect x="14" y="14" width="${Math.round(t.length*8.6+24)}" height="26" rx="13" style="fill:var(--${k})"/><text x="26" y="32" class="f14 b wht">${t}</text><text x="16" y="66" class="f14">${q}</text>`,{x,y,an:'pop',d});
+// ---------- Day 15 helpers ----------
+const crowd=(x,y,n,cols,{first=0,d0=.6,d1=1.8,gap=16,k='ink-2'}={})=>{let s='';for(let i=0;i<n;i++){const cx=x+(i%cols)*gap,cy=y+Math.floor(i/cols)*gap,d=i<first?d0:d1+(i-first)*.012;s+=`<circle cx="${cx}" cy="${cy}" r="5.5" class="pop" style="fill:var(--${k});--d:${d.toFixed(2)}s"/>`}return s};
+const meterCard=(x,y,w,h,title,val,frac,k,cap,{d=0,extra=''}={})=>G(`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><text x="16" y="30" class="f13 b mut">${title}</text>${val?`<text x="16" y="84" class="f30 b" style="fill:var(--${k})">${val}</text>`:''}<rect x="16" y="108" width="${w-32}" height="14" rx="7" style="fill:var(--line)"/><rect x="16" y="108" width="${Math.round((w-32)*frac)}" height="14" rx="7" class="grow-x" style="fill:var(--${k});--d:${d+.3}s"/><text x="16" y="150" class="f12">${cap}</text>${extra}`,{x,y,an:'pop',d});
+// ---------- Day 16 helpers ----------
+function house({x=0,y=0,w=150,h=140,name='inference-dev',k='teal',an='',v={},extra='',solar=false}={}){
+  const rh=Math.round(h*.38),bh=h-rh;
+  let g=`<path d="M${w/2} 0L${w} ${rh}H0Z" style="fill:var(--${k})"/>${solar?`<path d="M${w*.56} ${rh*.32}L${w*.86} ${rh*.82}L${w*.74} ${rh*.82}L${w*.48} ${rh*.42}Z" class="inkf" opacity=".75"/>`:''}<rect x="${w*.08}" y="${rh}" width="${w*.84}" height="${bh-24}" style="fill:var(--surface);stroke:var(--ink);stroke-width:2.5"/><rect x="${w/2-12}" y="${h-24-34}" width="24" height="34" rx="3" style="fill:var(--${k});fill-opacity:.6"/><rect x="${w*.18}" y="${rh+14}" width="22" height="18" rx="3" style="fill:var(--note)"/><rect x="${w*.82-22}" y="${rh+14}" width="22" height="18" rx="3" style="fill:var(--note)"/><rect y="${h-22}" width="${w}" height="22" rx="6" class="inkf"/><text x="${w/2}" y="${h-7}" text-anchor="middle" class="m f11 b inv">${name}</text>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function blueprint({x=0,y=0,w=160,h=110,title='inference-chart',lines=[],an='',v={}}={}){
+  let grid='';for(let i=12;i<w;i+=16)grid+=`M${i} 0V${h}`;for(let j=12;j<h;j+=16)grid+=`M0 ${j}H${w}`;
+  let g=`<rect width="${w}" height="${h}" rx="8" style="fill:var(--web)"/><path d="${grid}" style="stroke:#fff;stroke-opacity:.14;stroke-width:1"/><path d="M${w-50} ${h-12}V${h-34}L${w-32} ${h-50}L${w-14} ${h-34}V${h-12}Z" style="fill:none;stroke:#fff;stroke-width:2;stroke-opacity:.75"/><text x="12" y="22" class="m f12 b wht">${title}</text>${lines.map((l,i)=>`<text x="12" y="${42+i*17}" class="m f11 wht">${l}</text>`).join('')}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function gears({x=0,y=0,w=150,h=120,label='helm render',an='',v={},d=0}={}){
+  const gear=(cx,cy,r,dd)=>{let t='';for(let i=0;i<8;i++)t+=`<rect x="${(cx-3.5).toFixed(1)}" y="${(cy-r-6).toFixed(1)}" width="7" height="10" rx="2" transform="rotate(${i*45} ${cx} ${cy})"/>`;return `<g class="spin" style="--d:${dd}s"><g style="fill:var(--ink-2)">${t}<circle cx="${cx}" cy="${cy}" r="${r}"/></g><circle cx="${cx}" cy="${cy}" r="${(r*.4).toFixed(1)}" style="fill:var(--surface)"/></g>`};
+  let g=`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--db);stroke-width:3"/>${gear(w*.36,h*.42,18,d)}${gear(w*.66,h*.58,13,d)}<text x="${w/2}" y="${h-12}" text-anchor="middle" class="m f12 b dbc">${label}</text>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function docPaper({x=0,y=0,w=130,h=150,title='',lines=[],an='',v={},extra=''}={}){
+  let g=`<path d="M0 8Q0 0 8 0H${w-22}L${w} 22V${h-8}Q${w} ${h} ${w-8} ${h}H8Q0 ${h} 0 ${h-8}Z" class="paper"/><path d="M${w-22} 1V22H${w-1}" class="paperfold"/>${title?`<text x="12" y="22" class="m f11 b">${title}</text>`:''}${lines.map((l,i)=>`<text x="12" y="${46+i*18}" class="m f11">${l}</text>`).join('')}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const PARCEL=w=>`<rect width="${w}" height="80" rx="6" style="fill:var(--warn);fill-opacity:.35;stroke:var(--ink);stroke-width:2.5"/><rect x="${w/2-9}" width="18" height="80" style="fill:var(--warn)"/><path d="M0 22H${w}" style="stroke:var(--ink);stroke-width:2"/>`;
+const bx2=(x,y,w,h,a,b,k,d)=>G(`<rect width="${w}" height="${h}" rx="12" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><text x="${w/2}" y="${b?h/2-3:h/2+5}" text-anchor="middle" class="f14 b">${a}</text>${b?`<text x="${w/2}" y="${h/2+15}" text-anchor="middle" class="f11 mut">${b}</text>`:''}`,{x,y,an:'pop',d});
+// ---------- Day 17 helpers ----------
+function idCard({x=0,y=0,w=150,h=80,name='model-sa',sub='ServiceAccount',k='teal',an='',v={}}={}){
+  const m=h/2+10;
+  let g=`<rect x="${w/2-14}" y="-10" width="28" height="16" rx="5" class="inkf"/><rect width="${w}" height="${h}" rx="10" style="fill:var(--surface);stroke:var(--${k});stroke-width:3"/><path d="M0 10Q0 0 10 0H${w-10}Q${w} 0 ${w} 10V18H0Z" style="fill:var(--${k})"/><circle cx="26" cy="${m}" r="14" style="fill:var(--${k});fill-opacity:.22"/><circle cx="26" cy="${m-4}" r="5" style="fill:var(--${k})"/><path d="M17 ${m+11}Q26 ${m+1} 35 ${m+11}Z" style="fill:var(--${k})"/><text x="48" y="${m-1}" class="m f12 b">${name}</text><text x="48" y="${m+15}" class="f11 mut">${sub}</text>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function rdoor(x,y,label,{k='web',d=0,open=null,deny=null,w=64,h=96}={}){
+  let s=G(`<rect width="${w}" height="${h}" rx="4" style="fill:var(--line);stroke:var(--ink);stroke-width:2.5"/><rect x="6" y="6" width="${w-12}" height="${h-6}" rx="3" style="fill:var(--${k});fill-opacity:.55"/><circle cx="${w-14}" cy="${h/2+6}" r="3.5" class="inkf"/>${label?`<text x="${w/2}" y="${h+18}" text-anchor="middle" class="f12 b">${label}</text>`:''}`,{x,y,an:'pop',d});
+  s+=`<circle cx="${x+w/2}" cy="${y-10}" r="6" class="${open!=null?'inout':'pop'}" style="fill:var(--bad);--d:${d}s${open!=null?`;--o:${open}s`:''}"/>`;
+  if(open!=null)s+=G(`<rect x="6" y="6" width="${w-12}" height="${h-6}" rx="3" class="inkf" opacity=".85"/><path d="M6 6L${Math.round(w*.32)} 14V${h-4}L6 ${h}Z" style="fill:var(--${k})"/><circle cx="${w/2}" cy="-10" r="6" style="fill:var(--ok)"/>`,{x,y,an:'fade',d:open});
+  if(deny!=null)s+=icon('no',x+w/2,y+h/2,{r:13,d:deny});
+  return s;
+}
+const keyI=(x,y,{s=1,d=0,o,an='pop',k='warn'}={})=>G(`<g transform="scale(${s})"><circle cx="12" cy="15" r="10" style="fill:none;stroke:var(--${k});stroke-width:6"/><rect x="21" y="12" width="40" height="7" rx="3" style="fill:var(--${k})"/><rect x="47" y="18" width="6" height="9" rx="2" style="fill:var(--${k})"/><rect x="55" y="18" width="6" height="12" rx="2" style="fill:var(--${k})"/></g>`,{x,y,an:o!=null?'inout':an,d,o});
+const bindBand=(x,y,w,h,a,b,{d=0,k='vol'}={})=>G(`<rect width="${w}" height="${h}" rx="${h/2}" style="fill:var(--${k});fill-opacity:.18;stroke:var(--${k});stroke-width:3"/><g transform="translate(14 ${h/2-8})" style="fill:none;stroke:var(--${k});stroke-width:3"><rect width="16" height="10" rx="5"/><rect x="10" y="6" width="16" height="10" rx="5"/></g><text x="${w/2+14}" y="${b?h/2-2:h/2+5}" text-anchor="middle" class="f13 b">${a}</text>${b?`<text x="${w/2+14}" y="${h/2+14}" text-anchor="middle" class="f11 mut">${b}</text>`:''}`,{x,y,an:'pop',d});
+const mchip=(x,y,t,k,{d=0,o}={})=>{const w=Math.round(t.length*7.2+20);return G(`<rect width="${w}" height="24" rx="12" style="fill:var(--${k});fill-opacity:.18;stroke:var(--${k});stroke-width:2"/><text x="${w/2}" y="17" text-anchor="middle" class="m f12 b">${t}</text>`,{x,y,an:o!=null?'inout':'pop',d,o})};
+const hlr=(x,y,w,h,k,d)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" class="fade" style="fill:var(--${k});fill-opacity:.22;stroke:var(--${k});stroke-width:1.5;--d:${d}s"/>`;
+// ---------- Day 18 helpers ----------
+function alarmClock(x,y,{s=1,an='pop',d=0,ring=null,k='warn'}={}){
+  const face=`<circle cx="9" cy="10" r="8" style="fill:var(--${k})"/><circle cx="51" cy="10" r="8" style="fill:var(--${k})"/><path d="M14 58L8 66M46 58L52 66" style="stroke:var(--ink);stroke-width:4;stroke-linecap:round"/><circle cx="30" cy="36" r="26" style="fill:var(--surface);stroke:var(--ink);stroke-width:4"/><path d="M30 20V36L41 42" style="fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round"/><circle cx="30" cy="36" r="3" class="inkf"/>`;
+  const inner=ring!=null?`<g class="ringy" style="--d:${ring}s">${face}</g>`:face;
+  return G(`<g transform="scale(${s})">${inner}</g>`,{x,y,an,d});
+}
+function clipb({x=0,y=0,w=90,h=100,title='Job',k='db',an='pop',v={},extra=''}={}){
+  let g=`<rect width="${w}" height="${h}" rx="8" style="fill:var(--surface);stroke:var(--${k});stroke-width:3"/><rect x="${w/2-18}" y="-8" width="36" height="16" rx="5" style="fill:var(--${k})"/><text x="${w/2}" y="30" text-anchor="middle" class="f13 b">${title}</text><path d="M14 46H${w-14}M14 62H${w-14}M14 78H${w-30}" style="stroke:var(--line);stroke-width:4;stroke-linecap:round"/>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const gbar=(x,y,w,h,k,d,label='',{dur=.8,lc='wht',op=1}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="grow-x" style="fill:var(--${k});fill-opacity:${op};--d:${d}s;--dur:${dur}s"/>`+(label?T(x+8,y+h/2+4.5,label,{c:`f12 b ${lc}`,d:d+dur*.6}):'');
+const vline=(x,y1,y2,k,d,dash=true)=>`<path d="M${x} ${y1}V${y2}" class="fade" style="stroke:var(--${k});stroke-width:2.5;${dash?'stroke-dasharray:6 5;':''}--d:${d}s"/>`;
+// ---------- Day 19 helpers ----------
+const evCard=(x,y,w,h,lines,{d=0,k='warn',an='pop',rot=0}={})=>G(`<g transform="rotate(${rot} ${w/2} ${h/2})"><rect width="${w}" height="${h}" rx="6" style="fill:var(--note);stroke:var(--ink);stroke-width:1.5"/><circle cx="${w/2}" cy="8" r="6" style="fill:var(--${k});stroke:var(--ink);stroke-width:1.5"/>${lines.map(([t,c],i)=>`<text x="14" y="${34+i*20}" class="${c||'f12'} lbltxt">${t}</text>`).join('')}</g>`,{x,y,an,d});
+const chip=(x,y,w,t,k,{d=0,o,mono=false,h=30}={})=>G(`<rect width="${w}" height="${h}" rx="${h/2}" style="fill:var(--${k});fill-opacity:.16;stroke:var(--${k});stroke-width:2"/><text x="${w/2}" y="${h/2+4.5}" text-anchor="middle" class="${mono?'m ':''}f12 b">${t}</text>`,{x,y,an:o!=null?'inout':'pop',d,o});
+const stepsChain=(items,y,{x0=20,gap=14,d0=0,step=.4,h=34}={})=>{let s='',x=x0;items.forEach(([t,w,k],i)=>{s+=chip(x,y,w,t,k,{d:d0+i*step,h});if(i<items.length-1)s+=arrow({x1:x+w+2,y1:y+h/2,x2:x+w+gap-2,y2:y+h/2},{d:d0+i*step+.2,dur:.15,c:'var(--ink-2)',w:2});x+=w+gap});return s};
+// ---------- Day 21 helpers ----------
+const cgrid=(x,y,cols,rows,cell,gap,k,{d0=0,step=.01,op=1,an='pop',rnd=false}={})=>{let s='';for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const i=r*cols+c,d=d0+(rnd?((i*37)%97)/97*step*cols*rows:i*step);s+=`<rect x="${x+c*(cell+gap)}" y="${y+r*(cell+gap)}" width="${cell}" height="${cell}" rx="${Math.max(2,cell/5)}" class="${an}" style="fill:var(--${k});fill-opacity:${op};--d:${d.toFixed(2)}s"/>`}return s};
+const progRing=(cx,cy,r,frac,k,d,{w=12}={})=>{const a=-Math.PI/2+frac*2*Math.PI,x=cx+r*Math.cos(a),y=cy+r*Math.sin(a),big=frac>.5?1:0;return `<circle cx="${cx}" cy="${cy}" r="${r}" class="fade" style="fill:none;stroke:var(--line);stroke-width:${w};--d:${d}s"/><path d="M${cx} ${cy-r}A${r} ${r} 0 ${big} 1 ${x.toFixed(1)} ${y.toFixed(1)}" pathLength="1" class="aline draw" style="stroke:var(--${k});stroke-width:${w};stroke-linecap:round;--d:${d}s;--dur:1.2s"/>`};
+const hbar=(x,y,w,h,k,d,{dur=.8,op=1,label='',lc='wht'}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" class="grow-x" style="fill:var(--${k});fill-opacity:${op};--d:${d}s;--dur:${dur}s"/>`+(label?T(x+8,y+h/2+4.5,label,{c:`f12 b ${lc}`,d:d+dur*.6}):'');
+const vbar=(x,base,w,h,k,d,{op=1}={})=>`<rect x="${x}" y="${base-h}" width="${w}" height="${h}" rx="3" class="up" style="fill:var(--${k});fill-opacity:${op};--d:${d}s"/>`;
+const zbox=(x,y,w,h,a,b,{k='ink',d=0,inv=false,an='pop',o}={})=>G(inv?`<rect width="${w}" height="${h}" rx="10" class="inkf"/><text x="${w/2}" y="${b?h/2-2:h/2+5}" text-anchor="middle" class="f13 b inv">${a}</text>${b?`<text x="${w/2}" y="${h/2+15}" text-anchor="middle" class="m f11 inv" opacity=".8">${b}</text>`:''}`:`<rect width="${w}" height="${h}" rx="10" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><text x="${w/2}" y="${b?h/2-2:h/2+5}" text-anchor="middle" class="f13 b">${a}</text>${b?`<text x="${w/2}" y="${h/2+15}" text-anchor="middle" class="m f11 mut">${b}</text>`:''}`,{x,y,an:o!=null?'inout':an,d,o});
+// ---------- Day 22 helpers ----------
+const STK=[['Application','Python / C++ / model serving','ink'],['Framework','PyTorch / TensorFlow','vol'],['CUDA runtime + libraries','libcudart.so · cuBLAS · cuDNN · NCCL','teal'],['CUDA Driver API','libcuda.so','db'],['NVIDIA host driver','user-space + kernel modules','web'],['Physical GPU','','ok']];
+const stackL=(x,y,w,L,{h=44,gap=10,d0=0,step=.2,rev=false,an='pop'}={})=>L.map(([n,sub,k],i)=>{const yy=y+i*(h+gap),d=d0+(rev?(L.length-1-i):i)*step;return G(`<rect width="${w}" height="${h}" rx="10" style="fill:var(--${k})"/><text x="16" y="${sub?h/2-2:h/2+5}" class="f14 b wht">${n}</text>${sub?`<text x="16" y="${h/2+15}" class="m f11 wht" opacity=".88">${sub}</text>`:''}`,{x,y:yy,an,d})}).join('');
+const vtag=(x,y,w,h,k,d,inner)=>G(`<path d="M24 0H${w-8}Q${w} 0 ${w} 8V${h-8}Q${w} ${h} ${w-8} ${h}H24L0 ${h/2}Z" style="fill:var(--surface);stroke:var(--${k});stroke-width:3;stroke-linejoin:round"/><circle cx="22" cy="${h/2}" r="6" style="fill:var(--paper);stroke:var(--${k});stroke-width:2.5"/>${inner}`,{x,y,an:'pop',d});
+// ---------- Day 23 helpers ----------
+const halfGauge=(cx,cy,r,frac,k,d,{w=12}={})=>{const a=Math.PI+Math.max(.001,Math.min(1,frac))*Math.PI,x=cx+r*Math.cos(a),y=cy+r*Math.sin(a);return `<path d="M${cx-r} ${cy}A${r} ${r} 0 0 1 ${cx+r} ${cy}" class="fade" style="fill:none;stroke:var(--line);stroke-width:${w};stroke-linecap:round;--d:${d}s"/><path d="M${cx-r} ${cy}A${r} ${r} 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" pathLength="1" class="aline draw" style="stroke:var(--${k});stroke-width:${w};stroke-linecap:round;--d:${d}s;--dur:1.2s"/>`};
+const thermo=(x,y,frac,k,d)=>G(`<rect x="8" y="0" width="16" height="80" rx="8" style="fill:var(--surface);stroke:var(--ink);stroke-width:2.5"/><circle cx="16" cy="92" r="14" style="fill:var(--${k});stroke:var(--ink);stroke-width:2.5"/>`,{x,y,an:'pop',d})+`<rect x="${x+12}" y="${y+80-70*frac}" width="8" height="${70*frac+12}" rx="4" class="up" style="fill:var(--${k});--d:${d+.3}s"/>`;
+const lineP=(pts,k,d,{w=3.5,dash=false,dur=2}={})=>`<path d="M${pts.map(p=>p.join(' ')).join('L')}" pathLength="1" class="aline draw" style="stroke:var(--${k});stroke-width:${w};${dash?'stroke-dasharray:1 1;':''}--d:${d}s;--dur:${dur}s"/>`;
+// ---------- Day 24 helpers ----------
+const vramBar=(x,y,w,h,segs,{d0=0,step=.3,total=null,lab=true}={})=>{const tot=total||segs.reduce((a,s)=>a+s[0],0);let cx=x,s='';segs.forEach(([v,k,l,hat],i)=>{const sw=Math.round(v/tot*w),d=d0+i*step;s+=`<rect x="${cx}" y="${y}" width="${Math.max(sw,1)}" height="${h}" rx="3" class="grow-x" style="fill:var(--${k});fill-opacity:${hat?.25:1};${hat?`stroke:var(--${k});stroke-width:2;stroke-dasharray:5 4;`:''}--d:${d}s;--dur:.5s"/>`;if(lab&&l&&sw>l.length*6.6+12)s+=T(cx+sw/2,y+h/2+4,l,{c:`f11 b ${hat||k==='line'?'':'wht'}`,a:'middle',d:d+.3});cx+=sw});return s};
+const brk=(x1,x2,y,label,k,d,{up=false,c='f12 b'}={})=>{const t=up?-8:8;return `<path d="M${x1} ${y}V${y+t}H${x2}V${y}" class="fade" style="fill:none;stroke:var(--${k});stroke-width:2.5;--d:${d}s"/>`+T((x1+x2)/2,y+(up?-14:24),label,{c:`${c}`,a:'middle',d})};
+const lot=(x,y,slots,{w=40,h=56,gap=6,d0=0,step=.08}={})=>slots.split('').map((ch,i)=>{const sx=x+i*(w+gap),d=d0+i*step;let g=`<rect x="${sx}" y="${y}" width="${w}" height="${h}" rx="5" class="fade" style="fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:4 3;--d:${d0}s"/>`;if(ch==='L')g+=G(`<rect x="4" y="8" width="${w-8}" height="${h-16}" rx="8" style="fill:var(--teal)"/><rect x="9" y="14" width="${w-18}" height="10" rx="3" style="fill:#fff;opacity:.55"/>`,{x:sx,y,an:'drop',d});if(ch==='C')g+=G(`<path d="M${w/2} 12L${w/2+10} ${h-12}H${w/2-10}Z" style="fill:var(--db)"/><rect x="${w/2-13}" y="${h-14}" width="26" height="5" rx="2" style="fill:var(--db)"/>`,{x:sx,y,an:'pop',d});if(ch==='X')g+=G(`<rect x="4" y="8" width="${w-8}" height="${h-16}" rx="6" style="fill:var(--ink-2)"/>`,{x:sx,y,an:'pop',d});return g}).join('');
+// ---------- Day 25 helpers ----------
+const laneL=(x,y,t,d,{w=680,c='f12 b'}={})=>T(x,y+18,t,{c,d})+`<path d="M${x+60} ${y+28}H${x+60+w}" class="fade" style="stroke:var(--line);stroke-width:1.5;--d:${d}s"/>`;
+const blk=(x,y,w,k,d,label='',{h=28,op=1,dash=false,lc='wht',dur=.4}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="grow-x" style="fill:var(--${k});fill-opacity:${op};${dash?`stroke:var(--${k});stroke-width:2;stroke-dasharray:5 4;`:''}--d:${d}s;--dur:${dur}s"/>`+(label?T(x+w/2,y+h/2+4.5,label,{c:`f11 b ${lc}`,a:'middle',d:d+dur*.7}):'');
+const tkt=(x,y,t,k,d,{an='drop'}={})=>G(`<path d="M0 0H44V46L38 52L32 46L26 52L20 46L14 52L8 46L2 52L0 50Z" style="fill:var(--surface);stroke:var(--${k});stroke-width:2.5"/><text x="22" y="30" text-anchor="middle" class="m f15 b" style="fill:var(--${k})">${t}</text>`,{x,y,an,d});
+// ---------- Day 26 helpers ----------
+const lockI=(x,y,{d=0,k='bad',s=1,an='pop',o}={})=>G(`<g transform="scale(${s})"><path d="M6 14V9A8 8 0 0 1 22 9V14" style="fill:none;stroke:var(--${k});stroke-width:3.5"/><rect x="1" y="14" width="26" height="20" rx="4" style="fill:var(--${k})"/><circle cx="14" cy="23" r="3" style="fill:#fff"/></g>`,{x,y,an:o!=null?'inout':an,d,o});
+const gpuChip=(x,y,w,h,label,{d=0,k='ok',an='pop'}={})=>G(`<rect width="${w}" height="${h}" rx="8" style="fill:var(--${k})"/><rect x="8" y="8" width="${w-16}" height="${h-16}" rx="4" style="fill:none;stroke:#fff;stroke-width:1.5;opacity:.6"/>`+[0,1,2,3].map(i=>`<path d="M${10+i*(w-20)/3} ${h}V${h+5}M${10+i*(w-20)/3} -5V0" style="stroke:var(--${k});stroke-width:2"/>`).join('')+`<text x="${w/2}" y="${h/2+5}" text-anchor="middle" class="f12 b wht">${label}</text>`,{x,y,an,d});
+const nbox=(x,y,w,h,lines,k,d,{an='pop',fill=.12,first='f13 b',rest='f12',lh=19,top=26}={})=>G(`<rect width="${w}" height="${h}" rx="12" style="fill:var(--${k});fill-opacity:${fill};stroke:var(--${k});stroke-width:2"/>`+lines.map((l,i)=>`<text x="14" y="${top+i*lh}" class="${i===0?first:rest}">${l}</text>`).join(''),{x,y,an,d});
+// ---------- shared day-local helpers ----------
+const loopPk=(x1,y1,x2,y2,{d=0,dur=1.2,c='var(--web)',r=6}={})=>`<circle cx="${x1}" cy="${y1}" r="${r}" class="travel" style="fill:${c};--d:${d}s;--dur:${dur}s;--tx:${x2-x1}px;--ty:${y2-y1}px;--n:infinite"/>`;
+const pnl=(x,y,w,h,title,{k,d=0,an='fade',sub}={})=>G(`<rect width="${w}" height="${h}" rx="16" class="panel"${k?` style="stroke:var(--${k});stroke-width:2.5"`:''}/>${title?`<text x="18" y="30" class="f13 b">${title}</text>`:''}${sub?`<text x="18" y="48" class="f11 mut">${sub}</text>`:''}`,{x,y,an,d});
+const TC=(x,y,t,k,{c='',a,d=0}={})=>`<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''} class="${c} fade" style="fill:var(--${k});--d:${d}s">${t}</text>`;
+const solid=(x,y,w,h,k,a,b,d,{an='pop',fs='f14'}={})=>G(`<rect width="${w}" height="${h}" rx="12" style="fill:var(--${k})"/><text x="14" y="${b?26:h/2+5}" class="${fs} b wht">${a}</text>${b?`<text x="14" y="${h-14}" class="f12 wht">${b}</text>`:''}`,{x,y,an,d});
+const lines=(x,y,L,{lh=20,d=0,c='f12',step=0,a}={})=>L.map((t,i)=>T(x,y+i*lh,t,{c:Array.isArray(c)?c[i]:c,d:d+i*step,a})).join('');
+const tint=(x,y,w,h,k,d,inner,{an='pop',op=.1,sw=2.5}={})=>G(`<rect width="${w}" height="${h}" rx="12" style="fill:var(--${k});fill-opacity:${op};stroke:var(--${k});stroke-width:${sw}"/>${inner}`,{x,y,an,d});
+const code=(x,y,w,t,d,{h=32,fs='f12',an='up'}={})=>G(`<rect width="${w}" height="${h}" rx="8" class="codebg"/><text x="12" y="${h/2+5}" class="m ${fs} b">${t}</text>`,{x,y,an,d});
+const bar=(x,y,w,h,k,d,{op=1,rx=5}={})=>`<rect x="${(+x).toFixed(1)}" y="${y}" width="${Math.max(2,w).toFixed(1)}" height="${h}" rx="${rx}" class="grow-x" style="fill:var(--${k});fill-opacity:${op};--d:${d}s"/>`;
+const ink=(x,y,w,h,L,d,{fs='f15',lh=26,top=36}={})=>G(`<rect width="${w}" height="${h}" rx="16" class="inkf"/>${L.map((t,i)=>`<text x="24" y="${top+i*lh}" class="${i?'f13':fs+' b'} inv">${t}</text>`).join('')}`,{x,y,an:'up',d});
+
+// ---------- Day 74 cloud GPU visuals 0-13 ----------
+const kpi=(x,y,w,h,v,k,a,b,d,{fs}={})=>G(`<rect width="${w}" height="${h}" rx="14" style="fill:var(--${k});fill-opacity:.1;stroke:var(--${k});stroke-width:2.5"/><text x="${w/2}" y="${h*.46}" text-anchor="middle" class="m ${fs||'f30'} b" style="fill:var(--${k})">${v}</text><text x="${w/2}" y="${h*.72}" text-anchor="middle" class="f12 b">${a}</text>${b?`<text x="${w/2}" y="${h*.72+18}" text-anchor="middle" class="f11">${b}</text>`:''}`,{x,y,an:'pop',d});
+const dsh=(x1,y1,x2,y2,k,d,{w=2.5}={})=>`<path d="M${x1} ${y1}L${x2} ${y2}" class="fade" style="stroke:var(--${k});stroke-width:${w};stroke-dasharray:6 5;--d:${d}s"/>`;
+const gsq=(x,y,k,d,{w=34,h=24,t='GPU',an='pop'}={})=>G(`<rect width="${w}" height="${h}" rx="5" style="fill:var(--${k})"/><text x="${w/2}" y="${h/2+4}" text-anchor="middle" class="m f10 b wht">${t}</text>`,{x,y,an,d});
+const xMark=(x,y,d,{r=14,k='bad'}={})=>G(`<path d="M${-r} ${-r}L${r} ${r}M${r} ${-r}L${-r} ${r}" style="stroke:var(--${k});stroke-width:5;stroke-linecap:round"/>`,{x,y,an:'stamp',d});
+const cloudI=(x,y,k,d,{s=1,op=.15,inner=''}={})=>G(`<g transform="scale(${s})"><path d="M16 50H74A17 17 0 0 0 72 16A24 24 0 0 0 28 14A18 18 0 0 0 16 50Z" style="fill:var(--${k});fill-opacity:${op};stroke:var(--${k});stroke-width:2.5"/>${inner}</g>`,{x,y,an:'pop',d});
+const ovl=(x,y,w,h,d,{k='bad',op=.16,rx=10,o}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" class="${o!=null?'inout':'fade'}" style="fill:var(--${k});fill-opacity:${op};stroke:var(--${k});stroke-width:2.5;--d:${d}s${o!=null?`;--o:${o}s`:''}"/>`;
+const dimR=(x,y,w,h,d,{rx=8}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" class="fade" style="fill:var(--surface);fill-opacity:.72;--d:${d}s"/>`;
+const darkBox=(x,y,w,h,t,d,{fs='f13',sub}={})=>G(`<rect width="${w}" height="${h}" rx="10" class="inkf"/><text x="${w/2}" y="${sub?h/2-3:h/2+5}" text-anchor="middle" class="${fs} b inv">${t}</text>${sub?`<text x="${w/2}" y="${h/2+14}" text-anchor="middle" class="f11 inv" opacity=".8">${sub}</text>`:''}`,{x,y,an:'pop',d});
+const sw=(x,y,k,t,d,{dash=false}={})=>`<path d="M${x} ${y}H${x+22}" class="fade" style="stroke:var(--${k});stroke-width:4;${dash?'stroke-dasharray:5 4;':''}--d:${d}s"/>`+T(x+28,y+4,t,{c:'f11',d});
+const card=(x,y,w,h,k,title,sub,L,d,{an='up',fs='f11',lh=16,top=82}={})=>G(`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><path d="M0 14A14 14 0 0 1 14 0H${w-14}A14 14 0 0 1 ${w} 14V56H0Z" style="fill:var(--${k})"/><text x="14" y="25" class="f13 b wht">${title}</text>${sub?`<text x="14" y="44" class="m f10 wht">${sub}</text>`:''}`+L.map((l,j)=>{const b=l.startsWith('!');return `<text x="14" y="${top+j*lh}" class="${fs}${b?' b':''}">${b?l.slice(1):l}</text>`}).join(''),{x,y,an,d});
+const band=(x,y,w,h,k,t,d,{an='up',fs='f13',sub}={})=>G(`<rect width="${w}" height="${h}" rx="10" style="fill:var(--${k});fill-opacity:.16;stroke:var(--${k});stroke-width:2.5"/><text x="16" y="${sub?h/2-3:h/2+5}" class="${fs} b">${t}</text>${sub?`<text x="16" y="${h/2+15}" class="f11">${sub}</text>`:''}`,{x,y,an,d});
+
+function V0(){
+  let s='';
+  const L=[['client','Clients, APIs, throughput and latency SLOs'],['web','Cloud VM: networking · CPU · RAM · storage'],['teal','Linux → NVIDIA driver → GPU container runtime → vLLM'],['ok','NVIDIA accelerator: compute · VRAM · bandwidth · interconnect']];
+  L.forEach(([k,t],i)=>{s+=band(16,108+i*68,496,58,k,t,1.4-i*.35,{fs:'f13'})});
+  s+=T(16,62,'From choosing a GPU to operating an inference service',{c:'f15 b',d:.1})+T(16,86,'Built from the bottom up, like the stack itself.',{c:'f12 mut',d:.2});
+  s+=lines(16,414,['The provider rents the machine.','Fast, reliable and affordable is still your job.'],{lh:26,d:2.0,c:['f15 b','f15 b']});
+  s+=tint(530,16,254,300,'warn',.8,`<rect x="40" y="60" width="132" height="86" rx="8" style="fill:var(--ink)"/><rect x="50" y="70" width="112" height="66" rx="4" style="fill:var(--teal);fill-opacity:.55"/><rect x="92" y="146" width="28" height="16" style="fill:var(--ink-2)"/><rect x="66" y="160" width="80" height="8" rx="3" style="fill:var(--ink-2)"/><rect x="168" y="106" width="58" height="26" rx="5" style="fill:var(--ok)"/><text x="197" y="124" text-anchor="middle" class="m f11 b wht">GPU</text><path d="M178 34L222 34L234 48L222 62L178 62Z" style="fill:var(--warn)"/><text x="202" y="53" text-anchor="middle" class="m f12 b wht">$/h</text><text x="18" y="30" class="f15 b">A rented lab bench</text><text x="18" y="200" class="f12 b">You still bring:</text><text x="18" y="222" class="f12">the OS, drivers, libraries,</text><text x="18" y="242" class="f12">enough memory and the app.</text><text x="18" y="272" class="f11 mut">Billed by the hour, used or not.</text>`);
+  s+=tint(530,330,254,142,'web',1.6,`<text x="18" y="32" class="f14 b">Reference workload</text><text x="18" y="58" class="f12">Qwen2.5-0.5B served by vLLM;</text><text x="18" y="78" class="f12">examples also use 7B and 70B.</text><text x="18" y="110" class="f12">AWS EC2 first, Google Cloud</text><text x="18" y="128" class="f12">for comparison.</text>`);
+  return svg(s,'Cloud GPU instances, from choosing a GPU to operating an inference service, shown as a stack built from the bottom up: an NVIDIA accelerator with compute, VRAM, bandwidth and interconnect; Linux, the NVIDIA driver, a GPU container runtime and vLLM; a cloud VM with networking, CPU, RAM and storage; and on top, clients, APIs, throughput and latency SLOs. A cloud GPU is like a lab bench rented by the hour: you still bring the OS, drivers, libraries, enough memory and the app, and it’s billed by the hour whether used or not. The provider rents the machine; fast, reliable and affordable is still your job. Reference workload: Qwen2.5-0.5B served by vLLM, with examples also using 7B and 70B models; AWS EC2 first, with Google Cloud for comparison.');
+}
+
+function V1(){
+  let s=pnl(16,12,560,472,'The execution path, layer by layer',{k:'web',d:.1});
+  const L=[[['client','User request / HTTP client']],[['web','Inference app: API + vLLM or PyTorch']],[['teal','CUDA libraries'],['teal','GPU-aware container runtime']],[['db','Linux guest + NVIDIA GPU driver']],[['ok','GPU: compute cores + VRAM'],['warn','VM: vCPU · RAM · network · disk']]];
+  L.forEach((row,i)=>{const y=62+i*80,d=1.4-i*.25;if(row.length===1)s+=band(100,y,410,62,row[0][0],row[0][1],d);else row.forEach(([k,t],j)=>{s+=band(100+j*210,y,200,62,k,t,d,{fs:'f11'})})});
+  s+=`<path d="M64 444V74" class="fade" style="stroke:var(--ink-2);stroke-width:3;--d:1.8s"/><path d="M56 84L64 70L72 84" class="fade" style="fill:none;stroke:var(--ink-2);stroke-width:3;--d:1.8s"/>`;
+  [4,3,2,1,0].forEach((i,n)=>{s+=icon('yes',64,93+i*80,{d:2.2+n*.4,r:10})});
+  s+=`<text transform="translate(44 270) rotate(-90)" text-anchor="middle" class="f11 b mut">debug upward</text>`;
+  s+=`<path d="M524 64V200" class="fade" style="stroke:var(--web);stroke-width:4;--d:1.6s"/><path d="M524 222V442" class="fade" style="stroke:var(--db);stroke-width:4;--d:1.6s"/>`+`<text transform="translate(548 132) rotate(-90)" text-anchor="middle" class="f12 b">application</text><text transform="translate(548 332) rotate(-90)" text-anchor="middle" class="f12 b">system</text>`;
+  s+=pnl(590,12,194,472,'How to debug',{k:'ok',d:3.6});
+  s+=lines(608,76,['Start at the lowest','layer that fails,','then climb.','','Fix the foundation','before blaming vLLM.','','Providers package','these layers','differently.'],{lh:21,d:3.8,c:['f13 b','f13 b','f13 b','','f12','f12','','f12 mut','f12 mut','f12 mut']});
+  s+=T(608,456,'Like a building',{c:'f11 b',d:4.2})+T(608,472,'inspection.',{c:'f11 b',d:4.2});
+  return svg(s,'The execution path of a cloud GPU instance, layer by layer, from top to bottom: the user request or HTTP client; the inference app, an API plus vLLM or PyTorch; CUDA libraries and a GPU-aware container runtime; the Linux guest with the NVIDIA GPU driver; and at the bottom, the GPU with its compute cores and VRAM beside the VM’s vCPU, RAM, network and storage. The top two layers are the application; the rest are the system. Debug upward: start at the lowest layer that fails, then climb, fixing the foundation before blaming vLLM, like a building inspection. Providers package these layers differently.');
+}
+
+function V2(){
+  let s=pnl(16,12,768,236,'System RAM is not GPU VRAM',{k:'bad',d:.1});
+  s+=G(`<rect width="150" height="150" rx="12" style="fill:none;stroke:var(--vol);stroke-width:3"/><rect x="6" y="36" width="138" height="108" rx="8" style="fill:var(--vol);fill-opacity:.4"/><text x="75" y="98" text-anchor="middle" class="m f15 b">128 GiB</text>`,{x:40,y:72,an:'pop',d:.3})+T(115,64,'System RAM',{c:'f13 b',a:'middle',d:.3});
+  s+=G(`<rect width="70" height="110" rx="10" style="fill:none;stroke:var(--ok);stroke-width:3"/><rect x="5" y="14" width="60" height="90" rx="6" style="fill:var(--ok);fill-opacity:.45"/><text x="35" y="66" text-anchor="middle" class="m f13 b">24 GB</text>`,{x:290,y:112,an:'pop',d:.5})+T(325,104,'GPU VRAM',{c:'f13 b',a:'middle',d:.5});
+  s+=`<path d="M192 196H288" class="fade" style="stroke:var(--warn);stroke-width:4;stroke-dasharray:4 4;--d:.9s"/>`+T(240,186,'offload',{c:'f11 b warnc',a:'middle',d:.9})+T(240,218,'slow pipe',{c:'f11 warnc',a:'middle',d:.9});
+  s+=lines(400,86,['A 24 GB GPU doesn’t gain VRAM','because the VM has 128 GiB of RAM.','','CPU offload can fit bigger jobs,','but adds transfer time and latency.','','1 GiB = 2³⁰ bytes ≈ 1.074 GB'],{lh:20,d:1.2,c:['f13 b','f13 b','','f12','f12','','m f12 b']});
+  const C=[['web','vCPU',['API workers,','tokenization, pre/','postprocessing'],['CPU saturation,','scheduling']],['vol','System RAM',['host app state,','models loading,','buffers'],['host OOM,','swapping']],['ok','GPU VRAM',['weights, KV cache,','activations,','workspaces'],['GPU OOM,','cache limits']],['db','Persistent disk',['model artifacts,','checkpoints, logs'],['capacity, download','time, IOPS']],['teal','Network',['client traffic,','artifact transfers,','distributed comms'],['throughput, RTT,','congestion']]];
+  C.forEach(([k,t,H,B],i)=>{s+=card(16+i*156,262,144,222,k,t,'',['HOLDS',...H,'','!'+B[0],'!'+B[1]],2.0+i*.25,{fs:'f11',lh:17,top:80})});
+  return svg(s,'System RAM is not GPU VRAM. A VM with 128 GiB of system RAM sits beside a GPU with 24 GB of VRAM, linked only by a slow offload pipe: the GPU doesn’t gain VRAM because the VM has more RAM. CPU offload can fit bigger jobs but adds transfer time and latency. 1 GiB = 2^30 bytes, about 1.074 GB. What each resource holds and where it bottlenecks: vCPU holds API workers, tokenization and pre- and postprocessing, and bottlenecks on CPU saturation and scheduling; system RAM holds host app state, models loading and buffers, and bottlenecks on host out-of-memory and swapping; GPU VRAM holds weights, KV cache, activations and workspaces, and bottlenecks on GPU out-of-memory and cache limits; persistent disk holds model artifacts, checkpoints and logs, and bottlenecks on capacity, download time and IOPS; the network carries client traffic, artifact transfers and distributed communication, and bottlenecks on throughput, round-trip time and congestion.');
+}
+
+function V3(){
+  let s=pnl(16,12,768,276,'Example GPU instance families',{k:'web',d:.1});
+  s+=T(36,70,'Provider',{c:'f12 b mut',d:.2})+T(170,70,'Family / type',{c:'f12 b mut',d:.2})+T(370,70,'GPU',{c:'f12 b mut',d:.2})+T(500,70,'Typical purpose',{c:'f12 b mut',d:.2});
+  const R=[['AWS EC2','G6 · g6.xlarge','L4','teal','smaller to moderate inference'],['AWS EC2','G6e','L40S','web','memory-heavy inference, graphics/AI'],['AWS EC2','P5','H100','ok','demanding training, high-perf inference'],['Google Cloud','G2 · g2-standard-12','L4','teal','GPU inference and graphics'],['Google Cloud','A3 High','H100','ok','high-performance large-model work']];
+  R.forEach(([p,f,g,k,u],i)=>{const y=82+i*38,d=.4+i*.25;s+=`<rect x="28" y="${y}" width="744" height="32" rx="7" class="fade" style="fill:var(--line);fill-opacity:${i%2?0:.45};--d:${d}s"/>`+T(36,y+21,p,{c:'f12 b',d})+T(170,y+21,f,{c:'m f12',d})+G(`<rect width="74" height="24" rx="6" style="fill:var(--${k})"/><text x="37" y="17" text-anchor="middle" class="m f11 b wht">${g}</text>`,{x:366,y:y+4,an:'pop',d})+T(500,y+21,u,{c:'f12',d})});
+  s+=T(36,280,'Specs, regions and prices change: check vendor docs before deploying.',{c:'f11 mut',d:1.8});
+  s+=pnl(16,302,376,182,'Same L4, different VM around it',{k:'teal',d:2.0});
+  [['g6.xlarge',[['4','vCPU'],['16 GiB','RAM'],['~22 GiB','GPU memory']]],['g2-standard-12',[['12','vCPU'],['48 GB','RAM'],['1× L4','GPU']]]].forEach(([n,V],c)=>{const x=36+c*180,d=2.2+c*.4;s+=T(x,354,n,{c:'m f13 b tealc',d});V.forEach(([a,b],j)=>{s+=T(x,382+j*30,a,{c:'m f15 b',d:d+.1+j*.1})+T(x+(a.length>4?78:40),382+j*30,b,{c:'f11',d:d+.1+j*.1})})});
+  s+=ink(408,302,376,182,['Why not always H100?','The fastest GPU can cost the most per','hour and sit idle on a small model. Pick','the cheapest setup that meets memory,','throughput, latency, reliability, growth.'],2.8,{fs:'f15',lh:24,top:34});
+  return svg(s,'Example GPU instance families. AWS EC2: G6, such as g6.xlarge, with an NVIDIA L4, for smaller to moderate inference; G6e with an L40S, for memory-heavy inference and graphics or AI; P5 with an H100, for demanding training and high-performance inference. Google Cloud: G2, such as g2-standard-12, with an L4, for GPU inference and graphics; A3 High with an H100, for high-performance large-model work. Specs, regions and prices change, so check vendor docs before deploying. The same L4 comes in different VMs: g6.xlarge has 4 vCPUs, 16 GiB of RAM and about 22 GiB of exposed GPU memory; g2-standard-12 has 12 vCPUs, 48 GB of RAM and one L4. Why not always H100? The fastest GPU can cost the most per hour and sit idle on a small model; pick the cheapest setup that meets memory, throughput, latency, reliability and growth needs.');
+}
+
+function V4(){
+  let s=pnl(16,12,768,472,'Step 1: weight memory = parameters × bits ÷ 8',{k:'web',d:.1});
+  s+=T(36,74,'M_weights ≈ P · b ÷ 8 bytes',{c:'m f15 b',d:.3})+T(330,74,'7B at FP16: 7×10⁹ × 2 bytes = 14 GB ≈ 13.04 GiB',{c:'m f13',d:.6});
+  const X0=120,S=4.2;
+  s+=`<path d="M${X0+24*S} 96V404" class="fade" style="stroke:var(--bad);stroke-width:2.5;stroke-dasharray:6 5;--d:1.0s"/>`+T(X0+24*S+6,108,'one 24 GB GPU',{c:'f11 b badc',d:1.0});
+  const M=[['0.5B',[1,.5,.25]],['7B',[14,7,3.5]],['13B',[26,13,6.5]],['70B',[140,70,35]]],K=['web','teal','ok'];
+  M.forEach(([m,v],g)=>{const y0=122+g*70,d0=1.2+g*.5;s+=T(36,y0+28,m,{c:'f15 b',d:d0});v.forEach((gb,j)=>{const y=y0+j*18,w=Math.max(gb*S,2);s+=bar(X0,y,w,14,K[j],d0+j*.1)+T(X0+w+8,y+12,`${gb} GB`,{c:'m f11',d:d0+.4+j*.1})})});
+  [['FP16 / BF16','web'],['8-bit ideal','teal'],['4-bit ideal','ok']].forEach(([t,k],i)=>{s+=`<rect x="${36+i*150}" y="412" width="18" height="14" rx="3" class="fade" style="fill:var(--${k});--d:3.2s"/>`+T(60+i*150,424,t,{c:'f12',d:3.2})});
+  s+=T(36,456,'Raw weights only, in decimal GB. Quantized weights also need scales and metadata.',{c:'f12',d:3.4});
+  s+=T(36,474,'Weights fit? Good start. They’re still not the whole memory bill.',{c:'f12 b',d:3.6});
+  return svg(s,'Step 1: weight memory ≈ parameters × bits ÷ 8 bytes. For 7B at FP16, 7×10^9 × 2 bytes = 14 GB, about 13.04 GiB. Raw weight estimates in decimal GB, against a single 24 GB GPU: 0.5B needs 1 GB at FP16 or BF16, 0.5 GB at 8-bit and 0.25 GB at 4-bit; 7B needs 14, 7 and 3.5 GB; 13B needs 26, 13 and 6.5 GB; 70B needs 140, 70 and 35 GB. Quantized weights also need scales and metadata. Weights that fit are a good start, but they’re still not the whole memory bill.');
+}
+
+function V5(){
+  let s=pnl(16,12,768,250,'Step 2: weights are only part of the bill',{k:'teal',d:.1});
+  s+=T(36,74,'M_total ≈ weights + KV cache + activations + runtime',{c:'m f15 b',d:.3});
+  const SG=[[14,'web','14 GB weights'],[5,'db','5 GB KV'],[3,'warn','3 GB'],[2,'line','2']];let x=36;
+  SG.forEach(([gb,k,t],i)=>{const w=gb*30,d=.7+i*.45;s+=G(`<rect width="${w}" height="56" rx="6" style="fill:var(--${k})"/><text x="12" y="34" class="f13 b${k==='line'?'':' wht'}">${t}</text>`,{x,y:100,an:'grow-x',d});x+=w});
+  s+=T(36,184,'Example 24 GB budget · orange = runtime + activations · gray = free (illustrative, not measured)',{c:'f11 mut',d:2.6});
+  s+=T(36,226,'Engines may preallocate: allocated VRAM isn’t the same as useful KV content.',{c:'f13 b',d:2.9});
+  s+=pnl(16,276,768,208,'Packing a suitcase',{k:'warn',d:3.2});
+  s+=G(`<rect x="0" y="16" width="260" height="140" rx="16" style="fill:none;stroke:var(--ink-2);stroke-width:3"/><path d="M100 16V4H160V16" style="fill:none;stroke:var(--ink-2);stroke-width:3"/><rect x="12" y="28" width="120" height="116" rx="8" style="fill:var(--web)"/><text x="72" y="92" text-anchor="middle" class="f12 b wht">clothes</text><rect x="140" y="28" width="60" height="70" rx="8" style="fill:var(--db)"/><text x="170" y="68" text-anchor="middle" class="f11 b wht">toiletries</text><rect x="140" y="104" width="44" height="40" rx="6" style="fill:var(--warn)"/><text x="162" y="129" text-anchor="middle" class="f10 b wht">extras</text>`,{x:36,y:312,an:'pop',d:3.4});
+  s+=lines(330,334,['Weights are the clothes you always pack.','The KV cache is the toiletry bag: it grows with','longer trips (context) and more travelers (requests).','Runtime and activations are the extras.','Leave room to close the lid: that’s headroom.'],{lh:24,d:3.8,step:.2,c:['f13','f13','f13','f13','f13 b']});
+  return svg(s,'Step 2: weights are only part of the memory bill. Total GPU memory ≈ weights + KV cache + activations + runtime. An illustrative 24 GB budget, not a measurement: 14 GB of weights, 5 GB of KV cache, 3 GB of runtime and activations, and 2 GB free. Engines may preallocate, so allocated VRAM isn’t the same as useful KV content. Like packing a suitcase: weights are the clothes you always pack; the KV cache is the toiletry bag that grows with longer trips, meaning context, and more travelers, meaning requests; runtime and activations are the extras; and you leave room to close the lid, which is headroom.');
+}
+
+function V6(){
+  let s=pnl(16,12,768,236,'Step 3: estimate the KV cache',{k:'db',d:.1});
+  s+=T(36,82,'M_KV = 2 · L · H_KV · D · T · B',{c:'m f20 b',d:.3});
+  s+=chipsRow(36,100,['2: key + value','L: layers','H_KV: KV heads per layer','D: head dimension','T: cached token positions','B: bytes per element'],{maxX:770,d:.6,k:'db'});
+  s+=T(36,196,'2 × 32 × 8 × 128 × 4,096 × 2 = 536,870,912 bytes = 0.5 GiB per 4,096-token sequence',{c:'m f13 b',d:1.6});
+  s+=T(36,222,'An illustrative architecture, not Qwen2.5-0.5B’s real dimensions.',{c:'f11 mut',d:1.8});
+  s+=pnl(16,262,500,222,'It adds up with every sequence',{k:'web',d:2.0});
+  const blk=(x,y,w,n,k,d)=>Array.from({length:n},(_,j)=>`<rect x="${x+j*(w+2)}" y="${y}" width="${w}" height="26" rx="4" class="pop" style="fill:var(--${k});--d:${(d+j*.08).toFixed(2)}s"/>`).join('');
+  s+=T(36,310,'1 sequence, 4,096 tokens: 0.5 GiB',{c:'f12 b',d:2.2})+blk(36,318,26,1,'db',2.3);
+  s+=T(36,370,'8 sequences: 8 × 0.5 = 4 GiB',{c:'f12 b',d:2.8})+blk(36,378,26,8,'db',2.9);
+  s+=T(36,430,'8 sequences, doubled tokens: 8 GiB',{c:'f12 b',d:3.8})+blk(36,438,54,8,'warn',3.9);
+  s+=ink(530,262,254,222,['Size by traffic,','not parameters','KV depends on architecture','(incl. grouped-query','attention), lengths,','concurrency and dtype.','Profile real traffic.'],4.6,{fs:'f15',lh:22,top:34});
+  return svg(s,'Step 3: estimate the KV cache. M_KV = 2 × L × H_KV × D × T × B, where 2 is for key and value, L is layers, H_KV is KV heads per layer, D is head dimension, T is cached token positions and B is bytes per element. Worked example, an illustrative architecture rather than Qwen2.5-0.5B’s real dimensions: 2 × 32 × 8 × 128 × 4,096 × 2 = 536,870,912 bytes = 0.5 GiB per 4,096-token sequence. It adds up with every sequence: one sequence is 0.5 GiB, eight sequences are 8 × 0.5 = 4 GiB, and eight sequences with doubled tokens are 8 GiB. Size by traffic, not parameters: KV depends on architecture, including grouped-query attention, lengths, concurrency and dtype, so profile real traffic.');
+}
+
+function V7(){
+  let s=pnl(16,12,376,472,'Step 4: what limits you?',{k:'warn',d:.1});
+  [['warn','Compute-bound','arithmetic throughput is the limit','prefill often lands here','the chef’s chopping speed'],['db','Bandwidth-bound','moving data in GPU memory','small-batch decode: weight reads','trips to the pantry'],['bad','Capacity-bound','allocations don’t fit in VRAM','no speed-up fixes this','counter space']].forEach(([k,a,b,c,m],i)=>{s+=tint(36,58+i*140,336,128,k,.3+i*.4,`<text x="18" y="30" class="f15 b">${a}</text><text x="18" y="54" class="f12">${b}</text><text x="18" y="74" class="f12">${c}</text><text x="18" y="106" class="f11 b mut">like: ${m}</text>`)});
+  s+=pnl(408,12,376,472,'24 GB + 24 GB ≠ one 48 GB GPU',{k:'bad',d:1.6});
+  s+=G(`<rect width="200" height="40" rx="8" style="fill:var(--vol)"/><text x="100" y="26" text-anchor="middle" class="f13 b wht">a 40 GB model</text>`,{x:494,y:66,an:'drop',d:1.8});
+  s+=xMark(594,134,2.4,{r:12});
+  [428,614].forEach((x,i)=>{s+=G(`<rect width="150" height="140" rx="12" style="fill:var(--ok);fill-opacity:.12;stroke:var(--ok);stroke-width:2.5"/><text x="75" y="32" text-anchor="middle" class="f14 b">GPU ${i}</text><rect x="20" y="50" width="110" height="60" rx="6" style="fill:var(--ok);fill-opacity:.5"/><text x="75" y="86" text-anchor="middle" class="m f12 b">24 GB local</text>`,{x,y:164,an:'pop',d:2.0+i*.2})});
+  s+=`<path d="M580 234H612" class="fade" style="stroke:var(--ink-2);stroke-width:4;stroke-dasharray:5 4;--d:2.6s"/>`+T(596,326,'PCIe / NVLink',{c:'f11 b',a:'middle',d:2.6});
+  s+=lines(428,360,['Two fridges, not one big fridge.','Tensor or pipeline parallelism can split','the model across GPUs, at the cost of','communication and synchronization.'],{lh:22,d:2.9,c:['f14 b','f12','f12','f12']});
+  s+=T(428,466,'Topology is a design constraint.',{c:'f12 b',d:3.4});
+  return svg(s,'Step 4: what limits you? Compute-bound means arithmetic throughput is the limit, and prefill often lands here, like a chef’s chopping speed. Bandwidth-bound means moving data in GPU memory is the limit, and small-batch decode often lands here because weight reads dominate, like trips to the pantry. Capacity-bound means allocations don’t fit in VRAM, and no speed-up fixes it, like counter space. Two GPUs with 24 GB each are not one 48 GB GPU: a 40 GB model can’t drop into either GPU’s local 24 GB, even with PCIe or NVLink between them. Two fridges, not one big fridge. Tensor or pipeline parallelism can split the model across GPUs, at the cost of communication and synchronization. Topology is a design constraint.');
+}
+
+function V8(){
+  let s=pnl(16,12,768,300,'Four separate yeses before a GPU VM exists',{k:'web',d:.1});
+  const C=[['web','Offering',['Is this type offered','in the region or zone?'],'the dish is on the menu'],['warn','Quota',['Does the account allow','this GPU family?'],'you may order it'],['teal','Capacity',['Is there allocatable','supply right now?'],'it’s in stock tonight'],['ok','Compatibility',['Do image, driver, kernel,','CUDA and runtime fit?'],'it suits your diet']];
+  C.forEach(([k,t,L,m],i)=>{const x=36+i*186,d=.3+i*.4;s+=G(`<rect width="176" height="230" rx="14" style="fill:var(--${k});fill-opacity:.08;stroke:var(--${k});stroke-width:2.5"/><circle cx="34" cy="38" r="18" style="fill:var(--${k})"/><text x="34" y="45" text-anchor="middle" class="f15 b wht">${i+1}</text><text x="16" y="88" class="f15 b">${t}</text>`+L.map((l,j)=>`<text x="16" y="${116+j*19}" class="f12">${l}</text>`).join('')+`<text x="16" y="194" class="f11 b mut">like: ${m}</text>`,{x,y:62,an:'up',d})+icon('yes',x+150,96,{d:d+1.6,r:12})});
+  s+=pnl(16,326,768,158,'Two traps',{k:'bad',d:2.4});
+  s+=icon('warn',46,377,{d:2.6,r:11})+T(66,382,'An offering query ≠ capacity you can launch right now.',{c:'f14 b',d:2.6});
+  s+=icon('warn',46,421,{d:2.9,r:11})+T(66,426,'A --dry-run checks permissions and validation. It reserves nothing.',{c:'f14 b',d:2.9});
+  s+=T(66,464,'GPU quota is a separate check, in AWS Service Quotas.',{c:'f12 mut',d:3.2});
+  return svg(s,'Four separate yeses before a GPU VM exists. 1, offering: is this type offered in the region or zone? Like a dish being on the menu. 2, quota: does the account allow this GPU family? Like being allowed to order it. 3, capacity: is there allocatable supply right now? Like the kitchen having it tonight. 4, compatibility: do the image, driver, kernel, CUDA and runtime fit? Like it suiting your diet. Two traps: an offering query isn’t capacity you can launch right now, and a dry run checks permissions and validation but reserves nothing. GPU quota is a separate check, in AWS Service Quotas.');
+}
+
+function V9(){
+  let s=pnl(16,12,376,472,'Secure by default',{k:'ok',d:.1});
+  ['Minimal instance IAM privileges','Session Manager or restricted SSH','No public inference API without','  auth, TLS and access control','Encrypted storage','A spend limit you enforce yourself'].forEach((t,i)=>{const y=74+i*40,d=.3+i*.2,ind=t.startsWith('  ');if(!ind)s+=icon('yes',46,y-5,{d,r:10});s+=T(66,y-(ind?16:0),t.trim(),{c:'f13',d})});
+  s+=tint(36,330,336,138,'bad',1.6,`<text x="18" y="34" class="f15 b">Budget alerts notify.</text><text x="18" y="58" class="f15 b">They don’t stop spending.</text><text x="18" y="92" class="f12">An alert isn’t a hard cap: plan the</text><text x="18" y="110" class="f12">cleanup before you launch.</text>`);
+  s+=pnl(408,12,376,472,'Two valid lab paths',{k:'web',d:2.0});
+  s+=tint(428,58,336,198,'teal',2.2,`<text x="18" y="32" class="f15 b">Local NVIDIA workstation</text><text x="18" y="60" class="f12"><tspan class="b">Validates:</tspan> driver, CUDA and container</text><text x="18" y="78" class="f12">GPU access, vLLM metrics</text><text x="18" y="106" class="f12"><tspan class="b">Cost:</tspan> no extra cloud compute</text><text x="18" y="134" class="f12"><tspan class="b">Best for:</tspan> default practice and</text><text x="18" y="152" class="f12">troubleshooting</text>`);
+  s+=tint(428,270,336,198,'warn',2.6,`<text x="18" y="32" class="f15 b">Cloud GPU VM</text><text x="18" y="60" class="f12"><tspan class="b">Adds:</tspan> provisioning, quota, zone,</text><text x="18" y="78" class="f12">IAM, networking, billing</text><text x="18" y="106" class="f12"><tspan class="b">Cost:</tspan> GPU instance, storage and</text><text x="18" y="124" class="f12">other services billed</text><text x="18" y="152" class="f12"><tspan class="b">Best for:</tspan> a short, optional deploy</text><text x="18" y="170" class="f12">when budget and quota allow</text>`);
+  return svg(s,'Secure by default: minimal instance IAM privileges; Session Manager or restricted SSH; no public inference API without authentication, TLS and access control; encrypted storage; and a spend limit you enforce yourself. Budget alerts notify; they don’t stop spending, because an alert isn’t a hard cap, so plan the cleanup before you launch. Two valid lab paths: a local NVIDIA workstation validates the driver, CUDA and container GPU access and vLLM metrics, with no extra cloud compute cost, and is best for default practice and troubleshooting. A cloud GPU VM adds provisioning, quota, zone, IAM, networking and billing; the GPU instance, storage and other services are billed; it’s best for a short, optional deployment when budget and quota allow.');
+}
+
+function V10(){
+  let s=term(16,12,500,380,[['$ aws configure list','b',.2],['$ aws sts get-caller-identity','b',.3],['# A1: which config, which caller?','mut',.4],['$ aws ec2 describe-instance-types --instance-types g6.xlarge \\','b',.8],["    --region us-east-1 --query 'InstanceTypes[0].[VCpuInfo…,GpuInfo]'",'b',.8],['# A2: advertised vCPU, RAM and GPU','mut',.9],['$ aws ec2 describe-instance-type-offerings \\','b',1.3],['    --location-type availability-zone \\','b',1.3],['    --filters Name=instance-type,Values=g6.xlarge','b',1.3],['# A3: zones where it’s offered, not free capacity','mut',1.4],['$ aws ec2 run-instances --image-id "$AMI_ID" \\','b',1.8],['    --instance-type g6.xlarge … --dry-run','b',1.8],['# A4: success shows as DryRunOperation; nothing launches','mut',1.9]],{fs:11,lh:25,top:34,d:.1});
+  s+=pnl(16,406,500,78,'Read-only, plus one dry run',{k:'ok',d:2.2})+T(34,464,'$AMI_ID and other $VARIABLES are placeholders for real account values.',{c:'f12',d:2.3});
+  s+=pnl(530,12,254,472,'Flag decoder',{k:'web',d:2.5});
+  [['--instance-types','which SKU'],['--region','which AWS region'],['--query','pick fields (JMESPath)'],['--output','json or table'],['--location-type','zone or region'],['--filters','narrow the results'],['--dry-run','validate, don’t launch']].forEach(([a,b],i)=>{const y=76+i*56,d=2.7+i*.15;s+=T(550,y,a,{c:'m f13 b webc',d})+T(550,y+20,b,{c:'f12',d})});
+  return svg(s,'Lab A, AWS control-plane inspection with no GPU launch. aws configure list and aws sts get-caller-identity show which config and which caller are active. aws ec2 describe-instance-types for g6.xlarge in us-east-1 with a query returns the advertised vCPU, RAM and GPU. describe-instance-type-offerings with location type availability-zone, filtered to g6.xlarge, lists the zones where it’s offered, not free capacity. run-instances with an AMI ID, instance type g6.xlarge and --dry-run validates the request: success shows as DryRunOperation and nothing launches. Everything is read-only plus one dry run, and $AMI_ID and other variables are placeholders for real account values. Flags: --instance-types picks the SKU, --region the AWS region, --query picks fields using JMESPath, --output json or table, --location-type zone or region, --filters narrows the results, and --dry-run validates without launching.');
+}
+
+function V11(){
+  let s=pnl(16,12,768,262,'Three boundaries, three tests',{k:'teal',d:.1});
+  s+=G(`<rect width="728" height="196" rx="14" style="fill:var(--db);fill-opacity:.07;stroke:var(--db);stroke-width:2.5"/><text x="16" y="26" class="f13 b">1 · Host: Linux + NVIDIA driver</text><text x="16" y="48" class="m f12">$ nvidia-smi  ·  nvidia-smi -L</text>`,{x:36,y:62,an:'pop',d:.3});
+  s+=G(`<rect width="50" height="70" rx="8" style="fill:var(--ok)"/><text x="25" y="40" text-anchor="middle" class="m f11 b wht">GPU</text>`,{x:60,y:150,an:'pop',d:.4});
+  s+=G(`<rect width="468" height="138" rx="12" style="fill:var(--teal);fill-opacity:.08;stroke:var(--teal);stroke-width:2.5"/><text x="16" y="24" class="f13 b">2 · Container: NVIDIA Container Toolkit</text><text x="16" y="46" class="m f11">$ docker run --rm --gpus all \</text><text x="16" y="64" class="m f11">    nvidia/cuda:12.8.1-base-ubuntu22.04 nvidia-smi</text>`,{x:280,y:110,an:'pop',d:.9});
+  s+=G(`<rect width="212" height="64" rx="10" style="fill:var(--web);fill-opacity:.12;stroke:var(--web);stroke-width:2.5"/><text x="14" y="26" class="f13 b">3 · App: PyTorch / vLLM</text><text x="14" y="46" class="f11">CUDA compat, config, VRAM</text>`,{x:520,y:182,an:'pop',d:1.5});
+  s+=arrow({x1:112,y1:186,x2:276,y2:186},{d:1.9,dur:.25,c:'var(--ok)'})+arrow({x1:470,y1:214,x2:516,y2:214},{d:2.2,dur:.2,c:'var(--ok)'});
+  s+=pnl(16,288,500,196,'Where did it break?',{k:'bad',d:2.5});
+  [['Host nvidia-smi fails','driver or GPU attachment','db'],['Host OK, docker --gpus fails','Container Toolkit / runtime','teal'],['Both OK, the app fails','CUDA compat, config, VRAM','web']].forEach(([a,b,k],i)=>{const y=344+i*38,d=2.7+i*.3;s+=`<rect x="36" y="${y-17}" width="6" height="24" rx="3" class="pop" style="fill:var(--${k});--d:${d}s"/>`+T(52,y,a,{c:'f13 b',d})+T(300,y,'→ '+b,{c:'f12',d})});
+  s+=T(36,470,'Don’t conflate the three failure domains.',{c:'f13 b',d:3.7});
+  s+=tint(530,288,254,196,'warn',3.2,`<text x="16" y="32" class="f14 b">Banner trap</text><text x="16" y="60" class="f12">nvidia-smi’s “CUDA Version” is</text><text x="16" y="80" class="f12">the newest CUDA the driver</text><text x="16" y="100" class="f12">supports, not proof the CUDA</text><text x="16" y="120" class="f12">Toolkit is installed.</text><text x="16" y="160" class="f11 mut">Use a supported image tag that</text><text x="16" y="176" class="f11 mut">matches the driver.</text>`);
+  return svg(s,'Lab B: three boundaries, three tests. 1, the host, Linux plus the NVIDIA driver: run nvidia-smi and nvidia-smi -L. 2, the container, through the NVIDIA Container Toolkit: docker run --rm --gpus all with the nvidia/cuda 12.8.1 base Ubuntu 22.04 image running nvidia-smi. 3, the app, PyTorch or vLLM: CUDA compatibility, configuration and VRAM. Where did it break? If host nvidia-smi fails, suspect the driver or GPU attachment; if the host is OK but docker --gpus fails, suspect the Container Toolkit or runtime; if both are OK but the app fails, check CUDA compatibility, config and VRAM. Don’t conflate the three failure domains. Banner trap: nvidia-smi’s “CUDA Version” is the newest CUDA the driver supports, not proof the CUDA Toolkit is installed; use a supported image tag that matches the driver.');
+}
+
+function V12(){
+  let s=term(16,12,768,268,[['$ gcloud compute machine-types describe g2-standard-12 --zone=us-central1-a','b',.2],['# C1: read the L4 machine spec; creates nothing','mut',.3],['$ nvidia-smi \\','b',.7],['    --query-gpu=timestamp,name,utilization.gpu,memory.used,memory.total \\','b',.7],['    --format=csv','b',.7],['# D1: a point-in-time GPU snapshot (nvidia-smi -l 1 repeats it)','mut',.8],['$ curl -fsS http://127.0.0.1:8000/metrics | \\','b',1.2],["    grep -E '^vllm:(num_requests_running|num_requests_waiting|kv_cache_usage_perc)'",'b',1.2],['# D2: running requests, waiting requests, KV-cache usage','mut',1.3]],{fs:11,lh:25,top:34,d:.1});
+  s+=pnl(16,294,376,190,'Metric names vary',{k:'warn',d:1.7});
+  s+=lines(36,348,['Check /metrics first: names and','availability change across vLLM','versions. Also useful:'],{lh:20,d:1.9,c:'f12'});
+  s+=lines(36,418,['vllm:time_to_first_token_seconds','vllm:e2e_request_latency_seconds'],{lh:20,d:2.2,c:'m f11 b'});
+  s+=pnl(408,294,376,190,'Log it like evidence',{k:'ok',d:2.5});
+  s+=chipsRow(428,330,['command','timestamp','provider/region','instance type','model + revision','concurrency','token mix','GPU memory','queue','latency'],{maxX:774,d:2.7,k:'ok'});
+  return svg(s,'Labs C and D: a Google Cloud comparison and live telemetry. gcloud compute machine-types describe g2-standard-12 in zone us-central1-a reads the L4 machine spec and creates nothing. nvidia-smi with --query-gpu for timestamp, name, GPU utilization, memory used and memory total, formatted as CSV, takes a point-in-time GPU snapshot; nvidia-smi -l 1 repeats it. curl -fsS of http://127.0.0.1:8000/metrics filtered with grep for vllm num_requests_running, num_requests_waiting and kv_cache_usage_perc shows running requests, waiting requests and KV-cache usage. Metric names vary: check /metrics first, since names and availability change across vLLM versions; vllm:time_to_first_token_seconds and vllm:e2e_request_latency_seconds are also useful. Log it like evidence: the command, timestamp, provider and region, instance type, model and revision, concurrency, token mix, GPU memory, queue and latency.');
+}
+
+function V13(){
+  let s=term(16,12,500,330,[['$ aws ec2 describe-instances \\','b',.2],['    --filters Name=instance-state-name,Values=running \\','b',.2],['              Name=instance-type,Values=g6.xlarge,g6e.xlarge','b',.2],['# E1: what’s running, and billing, right now?','mut',.3],['$ aws ec2 describe-spot-price-history --instance-types g6.xlarge \\','b',.7],["    --product-descriptions 'Linux/UNIX' --max-items 5",'b',.7],['# E2: recent Spot prices by zone; no guarantee','mut',.8],['$ aws ec2 describe-volumes --region us-east-1 \\','b',1.2],["    --query 'Volumes[].[VolumeId,Size,VolumeType,State]'",'b',1.2],['# E3: disks that keep billing after a stop','mut',1.3],['$ aws ec2 stop-instances --instance-ids "$INSTANCE_ID"','b',1.7],['# E4: stop the one verified lab VM','mut',1.8]],{fs:11,lh:23,top:32,d:.1});
+  s+=pnl(530,12,254,330,'Stop or terminate?',{k:'warn',d:2.1});
+  s+=lines(550,74,['Stop','Compute charges generally end.','EBS and some other resources','keep costing.'],{lh:19,d:2.3,c:['f14 b','f12','f12','f12']});
+  s+=lines(550,176,['Terminate','Permanent. Review data','retention and volume deletion','settings first.'],{lh:19,d:2.6,c:['f14 b badc','f12','f12','f12']});
+  s+=lines(550,280,['Never blindly terminate a','shared or production instance.'],{lh:19,d:2.9,c:'f12 b'});
+  s+=pnl(16,356,768,128,'Cleanup is part of the lab',{k:'ok',d:3.1});
+  [['find what’s running','web'],['check Spot history','teal'],['audit volumes','db'],['stop the verified VM','ok']].forEach(([t,k],i)=>{const x=36+i*186,d=3.3+i*.25;s+=G(`<rect width="170" height="40" rx="10" style="fill:var(--${k});fill-opacity:.14;stroke:var(--${k});stroke-width:2"/><text x="14" y="25" class="f12 b">${i+1}. ${t}</text>`,{x,y:394,an:'pop',d});if(i<3)s+=arrow({x1:x+172,y1:414,x2:x+184,y2:414},{d:d+.2,dur:.1,c:'var(--ink-2)',w:2})});
+  s+=T(36,466,'Launch time isn’t an authoritative record of billed hours.',{c:'f11 mut',d:4.3});
+  return svg(s,'Lab E: cost audit and explicit cleanup. aws ec2 describe-instances filtered to running g6.xlarge and g6e.xlarge instances shows what’s running, and billing, right now. describe-spot-price-history for g6.xlarge Linux/UNIX, five items, shows recent Spot prices by zone, with no guarantee. describe-volumes with a query for ID, size, type and state lists disks that keep billing after a stop. stop-instances with the instance ID stops the one verified lab VM. Stop or terminate? Stopping generally ends compute charges, but EBS and some other resources keep costing. Terminating is permanent, so review data retention and volume deletion settings first, and never blindly terminate a shared or production instance. Cleanup is part of the lab: find what’s running, check Spot history, audit volumes, stop the verified VM. Launch time isn’t an authoritative record of billed hours.');
+}
+
+// ---------- Day 74 visuals 14-28 ----------
+function V14(){
+  let s=pnl(16,12,500,472,'The bill is more than GPU-hours',{k:'warn',d:.1});
+  s+=T(36,72,'C_total = C_compute + C_storage + C_network + C_platform + C_other',{c:'m f11 b',d:.3});
+  s+=`<path d="M30 190H500" class="fade" style="stroke:var(--web);stroke-width:3;--d:.5s"/><rect x="30" y="190" width="470" height="280" class="fade" style="fill:var(--web);fill-opacity:.08;--d:.5s"/>`;
+  s+=G(`<path d="M210 112L262 104L300 190H170Z" style="fill:var(--ok)"/><text x="235" y="168" text-anchor="middle" class="f12 b wht">compute</text>`,{an:'pop',d:.8})+T(320,134,'p_h × H: the part',{c:'f12 b',d:1.0})+T(320,152,'everyone sees',{c:'f12 b',d:1.0});
+  s+=G(`<path d="M120 190H390L460 300L400 430L160 452L60 330Z" style="fill:var(--ink-2);fill-opacity:.25;stroke:var(--ink-2);stroke-width:2"/>`,{an:'fade',d:1.3});
+  ['storage','network','public IPs','monitoring','load balancers','snapshots','control-plane services','recovery overhead'].forEach((t,i)=>{s+=T(i%2?340:190,236+Math.floor(i/2)*46,t,{c:'f12 b',a:'middle',d:1.6+i*.15})});
+  s+=pnl(530,12,254,472,'Lesson assumptions',{k:'db',d:2.6});
+  [['g6.xlarge · L4','$0.8048','per hour'],['g6e.xlarge · L40S','$1.861','per hour'],['gp3 storage','$0.08','per GB-month']].forEach(([a,b,c],i)=>{const y=74+i*96,d=2.8+i*.3;s+=T(550,y,a,{c:'f13 b',d})+T(550,y+36,b,{c:'m f22 b dbc',d})+T(550,y+58,c,{c:'f12',d})});
+  s+=lines(550,388,['Fixed teaching numbers,','not quotes. Real rates vary','by region, OS, purchase','option and date.'],{lh:19,d:3.8,c:'f12 mut'});
+  return svg(s,'The bill is more than GPU-hours. Total cost = compute + storage + network + platform + other. Like an iceberg, compute, the hourly rate times billable hours, is the part everyone sees; below the waterline sit storage, network, public IPs, monitoring, load balancers, snapshots, control-plane services and recovery overhead. Lesson assumptions: g6.xlarge with an L4 at $0.8048 per hour, g6e.xlarge with an L40S at $1.861 per hour, and gp3 storage at $0.08 per GB-month. These are fixed teaching numbers, not quotes; real rates vary by region, OS, purchase option and date.');
+}
+
+function V15(){
+  let s=pnl(16,12,768,300,'Same GPU, two schedules',{k:'web',d:.1});
+  s+=T(36,76,'24/7 · 730 h × $0.8048',{c:'f13 b',d:.3})+bar(36,86,587.5,40,'web',.5)+T(632,114,'$587.50',{c:'m f17 b',d:1.4});
+  s+=T(36,166,'8 h × 22 days · 176 h × $0.8048',{c:'f13 b',d:1.0})+bar(36,176,141.6,40,'teal',1.2)+T(186,204,'$141.64',{c:'m f17 b',d:1.8});
+  s+=brk(178,624,250,'difference ≈ $445.86 a month','ok',2.2,{up:false});
+  s+=tint(16,326,376,158,'warn',2.8,`<text x="18" y="34" class="f15 b">Storage keeps billing</text><text x="18" y="62" class="f12">A retained 100 GB gp3 volume adds</text><text x="18" y="80" class="f12">$8.00 a month to either case.</text><text x="18" y="114" class="f13 b">Stopping a VM ≠ deleting its disk.</text>`);
+  s+=tint(408,326,376,158,'bad',3.2,`<text x="18" y="34" class="f15 b">Cheaper isn’t equivalent</text><text x="18" y="62" class="f12">176 scheduled hours can’t meet a</text><text x="18" y="80" class="f12">24/7 availability need. Compare</text><text x="18" y="98" class="f12">options against the same requirements.</text>`);
+  return svg(s,'Same GPU, two schedules, at the lesson’s $0.8048 an hour. Running 24/7 for 730 hours costs $587.50 a month; running 8 hours a day for 22 days, 176 hours, costs $141.64; the difference is about $445.86 a month. Storage keeps billing: a retained 100 GB gp3 volume adds $8.00 a month to either case, because stopping a VM isn’t deleting its disk. Cheaper isn’t equivalent: 176 scheduled hours can’t meet a 24/7 availability need, so compare options against the same requirements.');
+}
+
+function V16(){
+  let s=pnl(16,12,768,256,'Spot: cheaper hours, with an eviction clause',{k:'warn',d:.1});
+  s+=T(36,76,'$0.8048 × (1 − 0.55) = $0.36216 per hour',{c:'m f15 b',d:.3})+T(764,76,'55% is a hypothetical discount',{c:'f11 mut',a:'end',d:.3});
+  s+=T(36,116,'On-Demand · 176 h',{c:'f13 b',d:.7})+bar(200,100,141.64*3,26,'web',.8)+T(632,119,'$141.64',{c:'m f15 b',d:1.5});
+  s+=T(36,160,'Spot · 176 h',{c:'f13 b',d:1.2})+bar(200,144,63.74*3,26,'ok',1.3)+T(400,163,'≈ $63.74',{c:'m f15 b okc',d:1.9});
+  s+=T(36,216,'176 h × $0.36216 ≈ $63.74, if nothing gets interrupted.',{c:'f13',d:2.1});
+  s+=T(36,242,'AWS normally gives a two-minute interruption notice.',{c:'f12 mut',d:2.3});
+  s+=pnl(16,282,440,202,'What eats the savings',{k:'bad',d:2.6});
+  s+=chipsRow(36,318,['retries','checkpoint overhead','intermittent capacity','SLO violations'],{maxX:440,d:2.8,k:'bad'});
+  s+=lines(36,420,['Like a standby airline ticket:','cheap, until you get bumped.'],{lh:22,d:3.4,c:'f14 b'});
+  s+=pnl(470,282,314,202,'Where Spot fits',{k:'ok',d:3.6});
+  [['yes','recoverable batch jobs'],['yes','engineered burst capacity'],['no','a free stand-in for'],['','guaranteed service']].forEach(([ic,t],i)=>{const y=338+i*30,d=3.8+i*.2;if(ic)s+=icon(ic,500,y-5,{d,r:10});s+=T(520,y-(ic?0:8),t,{c:'f13',d})});
+  return svg(s,'Spot: cheaper hours, with an eviction clause. With a hypothetical 55% discount, $0.8048 × (1 − 0.55) = $0.36216 per hour. For 176 hours, On-Demand costs $141.64 while Spot costs about $63.74, if nothing gets interrupted. AWS normally gives a two-minute interruption notice. What eats the savings: retries, checkpoint overhead, intermittent capacity and SLO violations; like a standby airline ticket, it’s cheap until you get bumped. Where Spot fits: recoverable batch jobs and engineered burst capacity, not a free stand-in for guaranteed service.');
+}
+
+function V17(){
+  let s=pnl(16,12,768,180,'Price the tokens, not the hour',{k:'ok',d:.1});
+  s+=T(36,72,'C₁M = p_h ÷ (T × 3,600) × 10⁶',{c:'m f15 b',d:.3});
+  s+=T(36,104,'L4:   $0.8048/h at 80 tok/s  → ≈ $2.79 per million output tokens',{c:'m f13',d:.7});
+  s+=T(36,130,'L40S: $1.861/h at 220 tok/s → ≈ $2.35 per million output tokens',{c:'m f13 b okc',d:1.1});
+  s+=T(36,166,'Throughputs are hypothetical, not benchmark results.',{c:'f11 mut',d:1.3});
+  s+=pnl(16,206,768,278,'Break-even: how fast must the L40S be?',{k:'web',d:1.5});
+  const X=t=>100+(t-100)*2.6,Y=c=>452-c*34;
+  [0,1,2,3,4,5].forEach(c=>{s+=`<path d="M100 ${Y(c)}H620" class="fade" style="stroke:var(--line);stroke-width:1;--d:1.6s"/>`+T(92,Y(c)+4,`$${c}`,{c:'m f11 mut',a:'end',d:1.6})});
+  [100,150,200,250,300].forEach(t=>{s+=T(X(t),470,String(t),{c:'m f11 mut',a:'middle',d:1.6})});
+  s+=T(X(300)+14,470,'L40S tok/s',{c:'f11 mut',d:1.6});
+  s+=`<rect x="${X(185)}" y="${Y(5.2)}" width="${X(300)-X(185)}" height="${452-Y(5.2)}" class="fade" style="fill:var(--ok);fill-opacity:.08;--d:3.2s"/>`;
+  s+=`<path d="M100 ${Y(2.79).toFixed(1)}H620" class="fade" style="stroke:var(--teal);stroke-width:3;stroke-dasharray:8 5;--d:1.9s"/>`+T(616,Y(2.79)-8,'L4: $2.79',{c:'f12 b tealc',a:'end',d:1.9});
+  const pts=[];for(let t=100;t<=300;t+=10)pts.push([+X(t).toFixed(1),+Y(1.861e6/(3600*t)).toFixed(1)]);
+  s+=lineP(pts,'web',2.2,{w:3.5,dur:1.2})+T(X(112),Y(1.861e6/(3600*112))-8,'L40S cost per 1M',{c:'f12 b webc',d:2.6});
+  s+=vline(X(185),Y(5.1),452,'ok',3.0)+T(X(185)+6,Y(4.6),'≈ 185 tok/s',{c:'m f12 b okc',d:3.0});
+  s+=`<circle cx="${X(220)}" cy="${Y(2.35).toFixed(1)}" r="7" class="pop" style="fill:var(--ok);--d:3.4s"/>`+T(X(220)+10,Y(2.35)+20,'220 tok/s: $2.35',{c:'f11 b',d:3.4});
+  s+=lines(640,280,['80 × 1.861 ÷ 0.8048','≈ 185 tok/s'],{lh:22,d:3.6,c:['m f12','m f15 b okc']});
+  s+=lines(640,344,['The L40S costs ≈ 2.31×','per hour, so it must','deliver more than 2.31×','the tokens to win.'],{lh:19,d:3.9,c:'f12'});
+  s+=T(640,434,'ratio: our arithmetic',{c:'f11 mut',d:3.9});
+  return svg(s,'Price the tokens, not the hour. Cost per million output tokens = hourly price ÷ (tokens per second × 3,600) × one million. With hypothetical throughputs, not benchmark results: an L4 at $0.8048 an hour producing 80 tokens per second costs about $2.79 per million output tokens, while an L40S at $1.861 an hour producing 220 tokens per second costs about $2.35. Break-even: a chart of the L40S’s cost per million against its throughput crosses the L4’s $2.79 line at 80 × 1.861 ÷ 0.8048 ≈ 185 tokens per second; at 220 tokens per second it reaches $2.35. Since the L40S costs about 2.31 times as much per hour, by our arithmetic, it must deliver more than 2.31 times the tokens to win.');
+}
+
+function V18(){
+  let s=pnl(16,12,768,256,'Duty cycle: billed time ≠ productive time',{k:'bad',d:.1});
+  for(let j=0;j<10;j++)s+=`<rect x="${36+j*56}" y="60" width="50" height="40" rx="6" class="pop" style="fill:var(--${j<2?'ok':'line'});--d:${(.3+j*.08).toFixed(2)}s"/>`;
+  s+=T(36,118,'one billed hour: productive for 2 of 10 slices',{c:'f11 mut',d:1.0})+T(764,92,'u = 0.20',{c:'m f22 b',a:'end',d:1.1});
+  s+=T(36,148,'80 tok/s × 0.20 = 16 tok/s, averaged over billed time',{c:'m f13',d:1.4});
+  s+=T(36,172,'C₁M = $0.8048 × 10⁶ ÷ (3,600 × 80 × 0.20) ≈ $13.97',{c:'m f13 b badc',d:1.8});
+  s+=T(36,202,'always busy',{c:'f11 b',d:2.2})+bar(130,190,2.79*30,18,'ok',2.2)+T(130+2.79*30+8,204,'$2.79',{c:'m f12 b',d:2.6});
+  s+=T(36,228,'u = 0.20',{c:'f11 b',d:2.4})+bar(130,216,13.97*30,18,'bad',2.4)+T(130+13.97*30+8,230,'$13.97',{c:'m f12 b',d:3.0});
+  s+=T(764,256,'Duty cycle isn’t the utilization nvidia-smi shows.',{c:'f11 b',a:'end',d:3.2});
+  s+=pnl(16,282,768,202,'A cost-modeling checklist',{k:'web',d:3.4});
+  const C=[['Specify traffic, token','lengths and the latency SLO'],['Pick a first GPU from','VRAM, compute, bandwidth'],['Measure throughput, tokens/s,','TTFT, inter-token latency'],['Add idle, storage,','network, platform costs'],['Try smaller GPUs, batching,','quantization, scale-down, Spot'],['Cheapest setup that meets','the SLO and can recover']];
+  C.forEach((L,i)=>{const c=i%3,r=Math.floor(i/3),x=36+c*248,y=320+r*80,d=3.6+i*.2;s+=G(`<rect width="236" height="70" rx="10" style="fill:var(--web);fill-opacity:${i===5?.2:.08};stroke:var(--web);stroke-width:${i===5?2.5:1.5}"/><circle cx="24" cy="35" r="13" style="fill:var(--web)"/><text x="24" y="40" text-anchor="middle" class="f12 b wht">${i+1}</text>`+L.map((l,j)=>`<text x="46" y="${30+j*18}" class="f12${i===5?' b':''}">${l}</text>`).join(''),{x,y,an:'pop',d})});
+  return svg(s,'Duty cycle: billed time isn’t productive time. If an instance is productive for only 2 of every 10 slices of a billed hour, u = 0.20, so 80 tokens per second × 0.20 = 16 tokens per second averaged over billed time, and cost per million output tokens = $0.8048 × one million ÷ (3,600 × 80 × 0.20) ≈ $13.97, versus $2.79 when always busy. Duty cycle isn’t the utilization nvidia-smi shows. A cost-modeling checklist: 1, specify traffic, token lengths and the latency SLO; 2, pick a first GPU from VRAM, compute and bandwidth; 3, measure throughput, tokens per second, TTFT and inter-token latency; 4, add idle, storage, network and platform costs; 5, try smaller GPUs, batching, quantization, scale-down and Spot; 6, choose the cheapest SLO-compliant, recoverable setup.');
+}
+
+function V19(){
+  let s=pnl(16,12,768,472,'What each signal actually means',{k:'teal',d:.1});
+  s+=T(36,70,'Signal',{c:'f12 b mut',d:.2})+T(226,70,'Tells you',{c:'f12 b mut',d:.2})+T(500,70,'Pitfall',{c:'f12 b mut',d:.2});
+  const R=[['GPU utilization','share of time the GPU was busy','not the rate of useful tokens'],['VRAM used','memory pressure and headroom','reserved ≠ useful content'],['Waiting requests','scheduling pressure, queue buildup','compare arrivals with service'],['Output tokens/s','productive decode throughput','depends on prompt/output mix'],['TTFT p95','wait until the first token','sensitive to queueing, prefill'],['Inter-token latency','streaming smoothness','not TTFT, not total time'],['Cost per 1M tokens','economic efficiency','may omit idle, storage, SLOs'],['Instance-hours','compute billed','doesn’t say why GPUs ran']];
+  R.forEach(([a,b,c],i)=>{const y=82+i*48,d=.3+i*.25;s+=`<rect x="28" y="${y}" width="744" height="42" rx="8" class="fade" style="fill:var(--line);fill-opacity:${i%2?0:.45};--d:${d}s"/>`+T(36,y+27,a,{c:'f13 b',d})+T(226,y+27,b,{c:'f12',d})+icon('warn',492,y+21,{d:d+.2,r:8})+T(506,y+27,c,{c:'f12 mut',d:d+.2})});
+  return svg(s,'What each production signal actually means, and its pitfall. GPU utilization: the share of time the GPU was busy; not the rate of useful tokens. VRAM used: memory pressure and headroom; reserved isn’t useful content. Waiting requests: scheduling pressure and queue buildup; compare arrivals with service. Output tokens per second: productive decode throughput; depends on the prompt and output mix. TTFT p95: the wait until the first token; sensitive to queueing and prefill. Inter-token latency: streaming smoothness; not TTFT and not total time. Cost per million tokens: economic efficiency; may omit idle, storage and SLO costs. Instance-hours: compute billed; doesn’t say why GPUs ran.');
+}
+
+function V20(){
+  let s=pnl(16,12,500,472,'Backlog ≈ arrivals − service',{k:'web',d:.1});
+  s+=`<path d="M70 70H130V98" class="fade" style="fill:none;stroke:var(--ink-2);stroke-width:10;stroke-linecap:round;--d:.3s"/>`+T(56,62,'arrival rate',{c:'f12 b',d:.3});
+  s+=`<path d="M130 104V300" class="fade" style="stroke:var(--web);stroke-width:12;stroke-opacity:.6;stroke-dasharray:10 6;--d:.5s"/>`;
+  s+=G(`<path d="M60 160H460V300C460 360 420 380 380 380H140C100 380 60 360 60 300Z" style="fill:none;stroke:var(--ink-2);stroke-width:4"/>`,{an:'fade',d:.3});
+  const lv=(top,d,o)=>`<path d="M64 ${top}H456V300C456 356 418 376 380 376H140C102 376 64 356 64 300Z" class="${o?'inout':'fade'}" style="fill:var(--web);fill-opacity:.35;--d:${d}s${o?`;--o:${o}s`:''}"/>`;
+  s+=lv(340,.8,1.6)+lv(290,1.6,2.4)+lv(230,2.4,3.2)+lv(180,3.2);
+  s+=`<path d="M420 380V420H470" class="fade" style="fill:none;stroke:var(--ink-2);stroke-width:8;--d:.4s"/>`+T(456,444,'service rate',{c:'f12 b',a:'end',d:.4});
+  s+=T(260,214,'waiting requests',{c:'f14 b',a:'middle',d:3.4});
+  s+=T(36,470,'In faster than out, for long enough → queues and latency climb.',{c:'f12 b',d:3.6});
+  s+=pnl(530,12,254,472,'Before buying hardware',{k:'warn',d:3.8});
+  s+=lines(550,74,['Is it really the whole','fleet, or one replica?'],{lh:20,d:4.0,c:'f13 b'});
+  [[560,'A',.15],[680,'B',.9]].forEach(([x,t,f],i)=>{const d=4.2+i*.3;s+=G(`<rect width="80" height="110" rx="8" style="fill:none;stroke:var(--ink-2);stroke-width:3"/><rect x="4" y="${106-102*f}" width="72" height="${102*f}" rx="5" style="fill:var(--${i?'bad':'web'});fill-opacity:.45"/><text x="40" y="132" text-anchor="middle" class="f12 b">replica ${t}</text>`,{x,y:136,an:'pop',d})});
+  s+=lines(550,320,['A low fleet average can hide','one long queue. Check','routing before you add','GPUs.'],{lh:20,d:4.8,c:'f12'});
+  return svg(s,'A mental model for queues: backlog ≈ arrival rate − service rate. Picture a bathtub: the faucet is the arrival rate, the drain is the service rate, and the water is waiting requests, which rises while more flows in than drains out. In faster than out, for long enough, queues and latency climb. Before buying hardware, ask whether it’s really the whole fleet or one replica: replica A is nearly empty while replica B is almost full. A low fleet average can hide one long queue, so check routing before you add GPUs.');
+}
+
+function V21(){
+  let s=pnl(16,12,768,300,'Runbook A: the bill rose while traffic fell',{k:'bad',d:.1});
+  const M=[['instance-hours',176,1460,'176','1,460'],['compute cost',141.64,1175.01,'$141.64','$1,175.01'],['output tokens',12,8,'12M','8M'],['cost per 1M tokens',11.80,146.88,'$11.80','$146.88']];
+  M.forEach(([n,a,b,la,lb],i)=>{const x0=36+i*186,mx=Math.max(a,b),d=.3+i*.5;[[a,la,'teal',0],[b,lb,'bad',1]].forEach(([v,l,k,j])=>{const h=Math.max(150*v/mx,3),x=x0+20+j*76;s+=`<rect x="${x}" y="${246-h}" width="56" height="${h}" rx="5" class="up" style="fill:var(--${k});--d:${(d+j*.2).toFixed(1)}s"/>`+T(x+28,240-h,l,{c:'m f11 b',a:'middle',d:d+.4+j*.2})+T(x+28,264,j?'B':'A',{c:'f12 b',a:'middle',d})});s+=T(x0+86,290,n,{c:'f12 b',a:'middle',d})});
+  s+=T(764,42,'Month A: 1 G6 × 176 h · Month B: 2 G6 × 730 h',{c:'f11 mut',a:'end',d:.2});
+  s+=pnl(16,326,376,158,'Investigate',{k:'warn',d:2.6});
+  s+=chipsRow(36,362,['instance-hours','replica minimums','autoscaler','scheduler decisions','idle resources','new availability need?'],{maxX:380,d:2.8,k:'warn'});
+  s+=pnl(408,326,376,158,'Mitigate',{k:'ok',d:3.2});
+  s+=lines(428,380,['Cut demonstrably unneeded hours or replicas.','Keep baseline, fault tolerance and p95 latency.','Record before/after costs and metrics.','Compare equal SLOs before calling it waste.'],{lh:22,d:3.4,step:.15,c:'f12'});
+  return svg(s,'Runbook A: the bill rose while traffic fell. Month A ran one G6 instance for 176 hours; Month B ran two G6 instances for 730 hours each. Instance-hours went from 176 to 1,460; compute cost from $141.64 to $1,175.01, about $1,033.37 more; output tokens fell from 12 million to 8 million; so cost per million tokens rose from $11.80 to $146.88. Investigate instance-hours, replica minimums, the autoscaler, scheduler decisions, idle resources and whether there’s a new availability need. Mitigate: cut demonstrably unneeded hours or replicas; keep the baseline, fault tolerance and p95 latency; record before and after costs and metrics; and compare equal SLOs before calling it waste.');
+}
+
+function V22(){
+  let s=pnl(16,12,768,270,'Runbook B: one GPU idle, one swamped',{k:'warn',d:.1});
+  s+=pod({x:36,y:66,w:96,h:62,k:'teal',mood:'happy',an:'pop',v:{d:.3}})+T(150,88,'GPU A · 7% · 2 req/s',{c:'f13 b',d:.3})+T(150,108,'checkout lane with no line',{c:'f11 mut',d:.3});
+  for(let j=0;j<2;j++)s+=`<circle cx="${380+j*28}" cy="98" r="10" class="pop" style="fill:var(--client);--d:${(.6+j*.1).toFixed(1)}s"/>`;
+  s+=pod({x:36,y:170,w:96,h:62,k:'bad',mood:'worried',an:'pop',v:{d:.8}})+T(150,192,'GPU B · 88% · 18 req/s · 18 waiting',{c:'f13 b',d:.8})+T(150,212,'the lane everyone picked',{c:'f11 mut',d:.8});
+  for(let j=0;j<18;j++)s+=`<circle cx="${160+j*33}" cy="246" r="10" class="pop" style="fill:var(--client);--d:${(1.0+j*.08).toFixed(2)}s"/>`;
+  s+=T(764,42,'illustrative snapshot',{c:'f11 mut',a:'end',d:.2});
+  s+=pnl(16,296,500,188,'Investigate before scaling',{k:'teal',d:2.8});
+  s+=chipsRow(36,332,['routing algorithm','long-lived connections','sticky sessions','readiness','replica config mismatch','queue metrics','token lengths','GPU + CPU saturation'],{maxX:506,d:3.0,k:'teal'});
+  s+=ink(530,296,254,188,['Don’t buy a GPU yet','Fix the imbalance first.','Scale out only if balanced','load still misses the SLO.','88% alone isn’t proof','of saturation.'],3.6,{fs:'f15',lh:22,top:34});
+  return svg(s,'Runbook B: one GPU idle, one swamped, in an illustrative snapshot. GPU A runs at 7% activity with 2 requests per second, like a checkout lane with no line; GPU B runs at 88% with 18 requests per second and 18 waiting, the lane everyone picked. Investigate before scaling: the routing algorithm, long-lived connections, sticky sessions, readiness, replica config mismatch, queue metrics, token lengths, and GPU and CPU saturation. Don’t buy a GPU yet: fix the imbalance first, and scale out only if balanced load still misses the SLO. 88% alone isn’t proof of saturation.');
+}
+
+function V23(){
+  let s=pnl(16,12,500,472,'Runbook C: a Spot eviction notice',{k:'bad',d:.1});
+  const S=[['bad','Spot interruption notice detected'],['warn','Mark the replica unready; admit no new requests'],['warn','Drain or gracefully end ongoing work'],['web','Reroute to healthy capacity; replenish elsewhere'],['ok','Verify warmup, readiness and restored SLOs']];
+  S.forEach(([k,t],i)=>{const y=62+i*80,d=.3+i*.45;s+=G(`<rect width="440" height="60" rx="12" style="fill:var(--${k});fill-opacity:.14;stroke:var(--${k});stroke-width:2.5"/><circle cx="30" cy="30" r="16" style="fill:var(--${k})"/><text x="30" y="35" text-anchor="middle" class="f13 b wht">${i+1}</text><text x="56" y="35" class="f13 b">${t}</text>`,{x:36,y,an:'pop',d});if(i<4)s+=arrow({x1:256,y1:y+62,x2:256,y2:y+78},{d:d+.2,dur:.1,c:'var(--ink-2)'})});
+  s+=T(36,476,'Usually about two minutes of warning. A live stream may not finish in time.',{c:'f11 b',d:2.6});
+  s+=tint(530,12,254,226,'teal',2.8,`<text x="18" y="34" class="f15 b">Batch job</text><text x="18" y="66" class="f12">Checkpoint finished items.</text><text x="18" y="86" class="f12">Resume the rest using</text><text x="18" y="106" class="f12">idempotent job IDs.</text><text x="18" y="150" class="f13 b okc">Safe to retry.</text>`);
+  s+=tint(530,252,254,232,'warn',3.2,`<text x="18" y="34" class="f15 b">Interactive stream</text><text x="18" y="66" class="f12">Drain when possible; agree a</text><text x="18" y="86" class="f12">retry/restart contract with</text><text x="18" y="106" class="f12">clients.</text><text x="18" y="146" class="f13 b badc">Don’t promise seamless</text><text x="18" y="166" class="f13 b badc">continuation.</text>`);
+  return svg(s,'Runbook C: a Spot eviction notice. 1, the Spot interruption notice is detected; 2, mark the replica unready and admit no new requests; 3, drain or gracefully end ongoing work; 4, reroute to healthy capacity and replenish elsewhere; 5, verify warmup, readiness and restored SLOs. There’s usually about two minutes of warning, and a live stream may not finish in time. For a batch job, checkpoint finished items and resume the rest using idempotent job IDs, so it’s safe to retry. For an interactive stream, drain when possible and agree a retry or restart contract with clients; don’t promise seamless continuation.');
+}
+
+function V24(){
+  let s=pnl(16,12,768,472,'Fault isolation matrix',{k:'web',d:.1});
+  s+=T(36,70,'You observe',{c:'f12 b mut',d:.2})+T(276,70,'First hypothesis',{c:'f12 b mut',d:.2})+T(526,70,'Evidence to gather',{c:'f12 b mut',d:.2});
+  const R=[['db','Host nvidia-smi fails','GPU attachment or host driver',['PCI devices, driver state,','kernel messages']],['teal','Host works, container fails','GPU runtime / Container Toolkit',['Docker runtime config','and invocation']],['vol','Container works, model OOM','model + KV + runtime memory',['process memory,','concurrency, context']],['warn','Low GPU, saturated CPU','preprocessing / tokenization',['CPU profiles,','queue timelines']],['bad','High GPU, queue rising','serving capacity may be short',['arrivals, tokens/s,','p95 TTFT, batching']],['client','Replica A idle, B busy','traffic imbalance or readiness',['per-replica requests,','routing policies']],['ok','Cost up, tokens down','excess hours or inefficiency',['running hours, scaling','logs, total traffic']]];
+  R.forEach(([k,a,b,c],i)=>{const y=80+i*56,d=.3+i*.3;s+=`<rect x="28" y="${y}" width="744" height="50" rx="8" class="fade" style="fill:var(--${k});fill-opacity:.1;--d:${d}s"/><rect x="28" y="${y}" width="6" height="50" rx="3" class="fade" style="fill:var(--${k});--d:${d}s"/>`+T(44,y+30,a,{c:'f13 b',d})+T(276,y+30,b,{c:'f12',d:d+.1})+T(526,y+22,c[0],{c:'f12',d:d+.2})+T(526,y+40,c[1],{c:'f12',d:d+.2})});
+  return svg(s,'Fault isolation matrix. If host nvidia-smi fails, suspect GPU attachment or the host driver; gather PCI devices, driver state and kernel messages. If the host works but the container fails, suspect the GPU runtime or Container Toolkit; gather Docker runtime config and invocation. If the container works but the model runs out of memory, suspect model plus KV plus runtime memory; gather process memory, concurrency and context. Low GPU with saturated CPU suggests preprocessing or tokenization; gather CPU profiles and queue timelines. High GPU with a rising queue suggests serving capacity may be short; gather arrivals, tokens per second, p95 TTFT and batching. Replica A idle while B is busy suggests traffic imbalance or readiness; gather per-replica requests and routing policies. Cost up while tokens fall suggests excess hours or inefficiency; gather running hours, scaling logs and total traffic.');
+}
+
+function V25(){
+  let s=pnl(16,12,500,472,'A defensible design (conceptual)',{k:'web',d:.1});
+  s+=T(36,62,'Quantized 7B · 20 req/s peak · p95 TTFT ≤ 1.5 s · 99.9% a month',{c:'f11 b mut',d:.2});
+  s+=darkBox(166,72,200,34,'API clients',.4,{fs:'f12'})+arrow({x1:266,y1:108,x2:266,y2:122},{d:.6,dur:.1,c:'var(--ink-2)'});
+  s+=solid(56,124,420,46,'web','Authenticated gateway · load balancer · routing','',.7,{fs:'f13'});
+  [['Zone A',36],['Zone B',266]].forEach(([t,x],i)=>{const d=1.0+i*.2;s+=arrow({x1:266,y1:172,x2:x+107,y2:190},{d:d-.1,dur:.15,c:'var(--web)'})+G(`<rect width="214" height="96" rx="12" style="fill:var(--ok);fill-opacity:.08;stroke:var(--ok);stroke-width:2.5"/><text x="14" y="22" class="f12 b">${t}</text><text x="14" y="40" class="f11">On-Demand vLLM GPU replicas</text><rect x="14" y="52" width="56" height="30" rx="6" style="fill:var(--ok)"/><rect x="78" y="52" width="56" height="30" rx="6" style="fill:var(--ok)"/>`,{x,y:192,an:'pop',d})});
+  s+=G(`<rect width="444" height="46" rx="10" style="fill:none;stroke:var(--warn);stroke-width:2.5;stroke-dasharray:7 5"/><text x="16" y="28" class="f12 b">Optional Spot burst: interruptible, drainable, replaceable</text>`,{x:36,y:300,an:'pop',d:1.6});
+  s+=G(`<rect width="444" height="54" rx="10" class="inkf"/><text x="16" y="23" class="f12 b inv">Prometheus · GPU telemetry · vLLM metrics</text><text x="16" y="42" class="f11 inv">alerts · autoscaler · billing analysis</text>`,{x:36,y:358,an:'up',d:1.9});
+  s+=lines(36,446,['Don’t invent a replica count from 20 req/s:','benchmark under representative load first.'],{lh:18,d:2.3,c:'f12 b'});
+  s+=pnl(530,12,254,224,'The 99.9% budget',{k:'ok',d:2.6});
+  s+=T(550,74,'0.001 × 30 × 24 × 60',{c:'m f13',d:2.8})+T(550,108,'= 43.2 min',{c:'m f22 b okc',d:3.1})+T(550,128,'per 30-day month',{c:'f12',d:3.1});
+  s+=lines(550,166,['A math budget, not an','EC2 guarantee. One bad','deploy can spend it.'],{lh:19,d:3.4,c:'f12'});
+  s+=pnl(530,250,254,234,'Needed first',{k:'warn',d:3.6});
+  s+=lines(550,304,['prompt and output lengths','precision and context','token mix, peak bursts','measured replica throughput','cold-start time, headroom'],{lh:24,d:3.8,step:.12,c:'f12'});
+  s+=T(550,444,'On-Demand is a way to pay,',{c:'f11 b',d:4.4})+T(550,460,'not an availability SLA.',{c:'f11 b',d:4.4});
+  return svg(s,'A defensible production design, conceptual only, for a quantized 7B model with 20 requests per second at peak, p95 TTFT at most 1.5 seconds and 99.9% monthly availability. API clients reach an authenticated gateway, load balancer and routing layer, which sends traffic to On-Demand vLLM GPU replicas in Zone A and Zone B, with optional Spot burst capacity that is interruptible, drainable and replaceable, all watched by Prometheus, GPU telemetry, vLLM metrics, alerts, an autoscaler and billing analysis. Don’t invent a replica count from 20 requests per second: benchmark under representative load first. The 99.9% budget: 0.001 × 30 × 24 × 60 = 43.2 minutes per 30-day month; a math budget, not an EC2 guarantee, and one bad deploy can spend it. Needed first: prompt and output lengths, precision and context, token mix and peak bursts, measured replica throughput, and cold-start time with headroom. On-Demand is a way to pay, not an availability SLA.');
+}
+
+function V26(){
+  let s=pnl(16,12,768,472,'Portfolio: ai-infra/day74-cloud-gpu-instances/',{k:'ok',d:.1});
+  const F=[['README.md','architecture, decision log, safety statement, assumptions'],['commands.md','read-only checks, GPU validation, explanations'],['capacity.md','weight table, KV assumptions, context and concurrency'],['cost-model.csv','rates labeled hypothetical + date checked, hours, tokens'],['incidents.md','two root-cause hypotheses, checks, mitigations'],['evidence/','your real CLI and Prometheus output']];
+  F.forEach(([n,d0],i)=>{const y=76+i*48,d=.3+i*.3,dir=n.endsWith('/');s+=`<path d="M44 ${y-36}V${y-6}H62" class="fade" style="fill:none;stroke:var(--line);stroke-width:2;--d:${d}s"/>`+G(dir?`<path d="M0 4H10L14 8H26V24H0Z" style="fill:var(--warn)"/>`:`<path d="M0 0H16L22 6V26H0Z" style="fill:var(--web);fill-opacity:.25;stroke:var(--web);stroke-width:2"/>`,{x:66,y:y-20,an:'pop',d})+T(100,y,n,{c:'m f14 b',d})+T(280,y,d0,{c:'f12',d:d+.1})});
+  s+=tint(36,376,728,96,'bad',2.4,`<text x="18" y="34" class="f15 b">Only real, observed output goes in evidence/.</text><text x="18" y="62" class="f13">Never invent GPU benchmark results. Publish only after reviewing what you collected.</text>`);
+  return svg(s,'The portfolio deliverable, ai-infra/day74-cloud-gpu-instances/: README.md for the architecture, decision log, safety statement and assumptions; commands.md for read-only checks, GPU validation and explanations; capacity.md for the weight table, KV assumptions, context and concurrency; cost-model.csv with rates labeled hypothetical plus the date checked, hours and tokens; incidents.md with two root-cause hypotheses, checks and mitigations; and an evidence folder with your real CLI and Prometheus output. Only real, observed output goes in evidence: never invent GPU benchmark results, and publish only after reviewing what you collected.');
+}
+
+const miniSvg=(inner,vb)=>`<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+function V27(){
+  const I1=`<rect x="2" y="6" width="34" height="20" rx="3" style="fill:var(--web)"/><rect x="36" y="6" width="12" height="20" style="fill:var(--db)"/><rect x="48" y="6" width="8" height="20" style="fill:var(--warn)"/><rect x="56" y="6" width="6" height="20" rx="2" style="fill:var(--line)"/>`;
+  const I2=`<rect x="2" y="6" width="24" height="20" rx="4" style="fill:var(--ok)"/><rect x="36" y="6" width="24" height="20" rx="4" style="fill:var(--ok)"/><text x="31" y="21" text-anchor="middle" class="f12 b">≠</text>`;
+  const I3=[0,1,2,3].map(i=>`<circle cx="${8+i*16}" cy="16" r="6" style="fill:var(--${['web','warn','teal','ok'][i]})"/>`).join('');
+  const I4=`<text x="2" y="22" class="m f12 b">$/1M tok</text>`;
+  const I5=`<path d="M4 26L14 6L24 26Z" style="fill:var(--warn)"/><text x="14" y="23" text-anchor="middle" class="f10 b wht">!</text><text x="30" y="22" class="m f11 b">Spot</text>`;
+  const I6=`<rect x="2" y="4" width="26" height="24" rx="4" style="fill:none;stroke:var(--ok);stroke-width:2.5"/><rect x="34" y="4" width="26" height="24" rx="4" style="fill:none;stroke:var(--ok);stroke-width:2.5"/>`;
+  const items=[[miniSvg(I1,'0 0 64 32'),'<b>Size VRAM for the whole bill:</b> weights + KV cache + activations + runtime. 7B at FP16 is already 14 GB of weights.'],
+    [miniSvg(I2,'0 0 64 32'),'<b>Multi-GPU memory isn’t pooled.</b> Two 24 GB GPUs aren’t one 48 GB GPU without parallelism software.'],
+    [miniSvg(I3,'0 0 66 32'),'<b>Check separately:</b> offering, quota, capacity, then driver, container runtime and app.'],
+    [miniSvg(I4,'0 0 66 32'),'<b>Judge cost per useful output,</b> including idle time: duty cycle 0.20 turns $2.79 into $13.97 per million.'],
+    [miniSvg(I5,'0 0 66 32'),'<b>Spot saves money only when interruptions are engineered for:</b> drain, reroute, retry.'],
+    [miniSvg(I6,'0 0 64 32'),'<b>Design for failure</b> with multiple fault domains and readiness routing; measure SLOs, don’t assume them.']];
+  return `<ul class="take">${items.map(([ic,t],i)=>`<li class="up" style="--d:${.3+i*.3}s">${ic}<div>${t}</div></li>`).join('')}</ul>`;
+}
+function V28(){
+  const Q=[['web','A 7B FP16 model needs 14 GB for weights. Why can it still fail on a 16 GB GPU?','KV cache, activations, CUDA/runtime buffers and fragmentation need room too, and GB isn’t GiB. Test with real context and concurrency.'],
+    ['teal','You have two L4 GPUs. Will a 40 GB model load into their combined VRAM?','Not automatically. VRAM is local to each GPU: use tensor or pipeline parallelism, lower precision, offload, or a bigger GPU.'],
+    ['warn','Host nvidia-smi works, but <span style="white-space:nowrap">docker run --gpus all</span> fails. Which boundary broke?','The container GPU layer: check the NVIDIA Container Toolkit, Docker runtime, driver and image compatibility.'],
+    ['bad','One replica has a growing queue; the other is idle. Buy another GPU?','Not yet. Check routing, readiness, sticky sessions, workload mix and per-replica limits first.']];
+  return `<div class="quiz"><div class="cards">${Q.map(([k,q,a],i)=>`<button class="card up" style="--k:var(--${k});--d:${.3+i*.15}s" aria-pressed="false"><span class="card-inner"><span class="face front"><small>Question ${i+1}</small><span class="q">${q}</span><em>Tap to flip</em></span><span class="face back" aria-hidden="true"><small>Answer</small><span class="q">${a}</span></span></span></button>`).join('')}</div><button class="again up" style="--d:1s" data-action="restart">Watch again from the start</button></div>`;
+}
+
+// ---------- Scenes ----------
+const CH=['Intro','The stack','Memory sizing','Provisioning','Hands-on labs','Economics','Telemetry','Incidents','Architecture','Wrap-up'];
+const P=(t,d)=>`<p class="up" style="--d:${d}s">${t}</p>`;
+const R=(t,d)=>`<p class="rule up" style="--d:${d}s"><span>${t}</span></p>`;
+const B=(a,b,r)=>P(a,.2)+(b?P(b,.35):'')+R(r,b?.5:.35);
+const SC=[
+ {ch:0,dur:12,title:'Cloud GPU Instances',vis:V0(),copy:`<p class="course up" style="--d:.05s">AI Infrastructure &amp; ML Systems, Day 74 · Phase 5</p><h1 class="long up" style="--d:.15s">Cloud GPU Instances</h1><p class="lede up" style="--d:.3s">Pick a GPU that fits, launch it safely, watch the right signals and pay for useful tokens, not idle hours.</p><button class="start up" style="--d:.45s" data-action="start"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Start the explainer</button><p class="hint up" style="--d:.6s">About 6 minutes, 9 chapters. Use ← → or swipe to go at your own pace.</p><p class="hint rotate-hint up" style="--d:.7s">Tip: turn your phone sideways for bigger diagrams.</p>`},
+ {ch:1,dur:12.5,title:'Layers, bottom to top',vis:V1(),body:B('A GPU instance is a stack: hardware, driver, runtime, app.','When something breaks, start at the bottom.','Debug upward.')},
+ {ch:1,dur:12.5,title:'RAM isn’t VRAM',vis:V2(),body:B('More system RAM doesn’t give the GPU more memory.','Each resource has its own job and its own bottleneck.','Five budgets, not one.')},
+ {ch:1,dur:12,title:'Choosing a family',vis:V3(),body:B('L4, L40S and H100 serve different jobs.','The same GPU can come in very different VMs.','Cheapest that meets the need.')},
+ {ch:2,dur:12.5,title:'Weight memory',vis:V4(),body:B('Parameters × bytes per parameter: 7B at FP16 is 14 GB.','Quantization shrinks it; 70B still needs serious hardware.','Start with the weights.')},
+ {ch:2,dur:12.5,title:'The full memory bill',vis:V5(),body:B('Add KV cache, activations and runtime on top.','Leave headroom for longer contexts and more users.','Weights aren’t the total.')},
+ {ch:2,dur:13,title:'Sizing the KV cache',vis:V6(),body:B('One 4,096-token sequence here needs 0.5 GiB.','Eight need 4 GiB; doubling tokens doubles it.','Size by traffic, not parameters.')},
+ {ch:2,dur:12.5,title:'Bottlenecks and topology',vis:V7(),body:B('Compute, bandwidth or capacity: know which limits you.','Two GPUs don’t pool their memory automatically.','Two fridges, not one.')},
+ {ch:3,dur:12,title:'Four separate yeses',vis:V8(),body:B('Offering, quota, capacity and compatibility are separate.','A dry run checks permission; it reserves nothing.','Check each one.')},
+ {ch:3,dur:12,title:'Safe by default',vis:V9(),body:B('Least privilege, private access, encryption, spend limits.','Practice locally; go to the cloud when budget allows.','Alerts don’t stop spending.')},
+ {ch:4,dur:12.5,title:'Lab A: the control plane',vis:V10(),body:B('Ask AWS what exists without launching anything.','Offerings list zones, not free capacity.','Read first, then dry-run.')},
+ {ch:4,dur:13,title:'Lab B: host, container, app',vis:V11(),body:B('Test the host, then the container, then the app.','Each failure points to a different layer.','Don’t conflate boundaries.')},
+ {ch:4,dur:12,title:'Labs C and D: telemetry',vis:V12(),body:B('Read Google Cloud specs; snapshot the GPU; scrape vLLM metrics.','Write everything down like evidence.','Data, not vibes.')},
+ {ch:4,dur:12.5,title:'Lab E: audit and clean up',vis:V13(),body:B('Find what’s running, check disks, stop the right VM.','Stopping isn’t deleting; terminating is forever.','Cleanup is part of the lab.')},
+ {ch:5,dur:12,title:'The true cost',vis:V14(),body:B('GPU-hours are the tip of the iceberg.','All prices here are fixed lesson assumptions.','Count the whole bill.')},
+ {ch:5,dur:11.5,title:'24/7 or scheduled?',vis:V15(),body:B('730 hours cost $587.50; 176 hours cost $141.64.','But scheduled hours don’t buy 24/7 availability.','Compare equal requirements.')},
+ {ch:5,dur:12,title:'Spot pricing',vis:V16(),body:B('A 55% discount turns $141.64 into about $63.74.','Interruptions can eat the savings.','Cheap until you’re bumped.')},
+ {ch:5,dur:13,title:'Cost per million tokens',vis:V17(),body:B('The pricier L40S wins if it beats about 185 tok/s.','At 220 tok/s it costs $2.35 per million versus $2.79.','Price the output.')},
+ {ch:5,dur:13,title:'Duty cycle',vis:V18(),body:B('Idle billed time multiplies the cost per token.','At 20% productive time, $2.79 becomes $13.97.','Idle hours still bill.')},
+ {ch:6,dur:12.5,title:'Reading the signals',vis:V19(),body:B('Each metric answers one question and hides another.','Utilization isn’t useful output.','Know each signal’s pitfall.')},
+ {ch:6,dur:11.5,title:'The bathtub model',vis:V20(),body:B('A queue grows whenever arrivals beat service.','One full tub can hide behind a low average.','Find the full tub.')},
+ {ch:7,dur:12.5,title:'Runbook A: bill up, traffic down',vis:V21(),body:B('Hours rose 8× while output tokens fell.','Cost per million tokens jumped from $11.80 to $146.88.','Audit hours first.')},
+ {ch:7,dur:12,title:'Runbook B: uneven load',vis:V22(),body:B('One GPU is idle while another has 18 waiting.','The problem is routing, not capacity, until proven otherwise.','Balance before you buy.')},
+ {ch:7,dur:12,title:'Runbook C: Spot eviction',vis:V23(),body:B('Stop new work, drain, reroute, verify.','Batch jobs can resume; live streams may not.','Plan the interruption.')},
+ {ch:7,dur:12.5,title:'Fault isolation matrix',vis:V24(),body:B('Each symptom points to a first hypothesis.','Gather that evidence before changing anything.','Symptom → hypothesis → evidence.')},
+ {ch:8,dur:13,title:'A defensible architecture',vis:V25(),body:B('Two zones of On-Demand replicas, optional Spot burst, full telemetry.','99.9% allows 43.2 minutes a month.','Measure before you size.')},
+ {ch:9,dur:11,title:'Your portfolio',vis:V26(),body:B('Six files tell the story: design, commands, capacity, cost, incidents, evidence.','Evidence is only what you observed.','Never invent benchmarks.')},
+ {ch:9,dur:13,title:'What to remember',vis:V27(),body:P('Six ideas carry the whole lesson.',.2)+P('Next, check yourself with four quick questions.',.35)},
+ {ch:9,dur:10,title:'Check yourself',vis:V28(),body:P('Answer in your head first, then tap a card to flip it.',.2)+P('Next: Day 75, object storage for model artifacts and checkpoints.',.35)}
+];
+// ---------- Player ----------
+const stage=document.getElementById('stage'),track=document.getElementById('track'),chap=document.getElementById('chap'),count=document.getElementById('count'),live=document.getElementById('live');
+const btnPrev=document.getElementById('prev'),btnNext=document.getElementById('next'),btnPlay=document.getElementById('play'),btnReplay=document.getElementById('replay');
+const strip=s=>s.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&');
+const els=[],fills=[],segs=[];
+SC.forEach((s,i)=>{
+  const sec=document.createElement('section');sec.className='scene';
+  sec.setAttribute('aria-label',`Scene ${i+1} of ${SC.length}: ${strip(s.title)}`);
+  sec.innerHTML=`<div class="copy">${s.copy||`<h2 class="up" style="--d:.05s">${s.title}</h2>${s.body}`}</div><div class="vis">${s.vis}</div>`;
+  stage.appendChild(sec);els.push(sec);
+  const b=document.createElement('button');b.className='seg'+(i>0&&SC[i-1].ch!==s.ch?' chstart':'');
+  b.setAttribute('aria-label',`Go to scene ${i+1}: ${strip(s.title)}`);b.innerHTML='<i><b></b></i>';
+  b.addEventListener('click',()=>go(i));track.appendChild(b);segs.push(b);fills.push(b.querySelector('b'));
+});
+const ICON_PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',ICON_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>';
+let cur=-1,auto=false,t0=performance.now(),onTimer=null;
+function setAuto(v){
+  auto=v;btnPlay.innerHTML=v?ICON_PAUSE:ICON_PLAY;btnPlay.setAttribute('aria-label',v?'Pause auto-play':'Start auto-play');btnPlay.setAttribute('aria-pressed',String(v));
+  if(v&&cur>=0){const dur=SC[cur].dur*1000,el=performance.now()-t0;if(el>dur-1200)t0=performance.now()-(dur-1200)}
+}
+function go(i,{replay=false}={}){
+  i=Math.max(0,Math.min(SC.length-1,i));
+  if(i===cur&&!replay)return;
+  const prev=cur;
+  els.forEach((el,j)=>{el.classList.toggle('active',j===i);el.classList.toggle('past',j<i);
+    if(j===i){el.inert=false;el.removeAttribute('aria-hidden')}else{el.inert=true;el.setAttribute('aria-hidden','true')}});
+  if(prev>=0&&prev!==i){const p=prev;setTimeout(()=>{if(cur!==p)els[p].classList.remove('on')},750)}
+  const el=els[i];el.classList.remove('on');void el.getBoundingClientRect();
+  clearTimeout(onTimer);const delay=(prev===i)?40:260;
+  onTimer=setTimeout(()=>{el.classList.add('on');t0=performance.now()},delay);
+  t0=performance.now()+delay;cur=i;el.scrollTop=0;
+  const s=SC[i];
+  chap.innerHTML=s.ch===0?'<b>Intro</b>':`Chapter ${s.ch} of ${CH.length-1}: <b>${CH[s.ch]}</b>`;
+  count.textContent=`${i+1} / ${SC.length}`;
+  live.textContent=`Scene ${i+1} of ${SC.length}: ${strip(s.title)}`;
+  btnPrev.disabled=i===0;btnNext.disabled=i===SC.length-1;
+  fills.forEach((f,j)=>{f.style.width=j<i?'100%':'0%'});
+  segs.forEach((b,j)=>{if(j===i)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});
+}
+function tick(now){
+  if(cur>=0){const dur=SC[cur].dur*1000,el=Math.max(0,now-t0);fills[cur].style.width=(Math.min(1,el/dur)*100).toFixed(2)+'%';
+    if(auto&&el>=dur){if(cur<SC.length-1)go(cur+1);else setAuto(false)}}
+  requestAnimationFrame(tick);
+}
+btnPrev.addEventListener('click',()=>go(cur-1));
+btnNext.addEventListener('click',()=>go(cur+1));
+btnPlay.addEventListener('click',()=>{if(!auto&&cur===SC.length-1){go(0)}setAuto(!auto);if(auto&&cur===0)go(1)});
+btnReplay.addEventListener('click',()=>go(cur,{replay:true}));
+stage.addEventListener('click',e=>{
+  const a=e.target.closest('[data-action]');
+  if(a){if(a.dataset.action==='start'){setAuto(true);go(1)}else if(a.dataset.action==='restart'){setAuto(true);go(1)}return}
+  const c=e.target.closest('.card');
+  if(c){const f=c.classList.toggle('flipped');c.setAttribute('aria-pressed',String(f));c.querySelector('.front').setAttribute('aria-hidden',String(f));c.querySelector('.back').setAttribute('aria-hidden',String(!f))}
+});
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  const onBtn=e.target.closest&&e.target.closest('button');
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();go(cur+1)}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(cur-1)}
+  else if(e.key===' '&&!onBtn){e.preventDefault();btnPlay.click()}
+  else if(e.key==='r'||e.key==='R'){go(cur,{replay:true})}
+  else if(e.key==='Home'){go(0)}else if(e.key==='End'){go(SC.length-1)}
+});
+let sx=null,sy=null;
+stage.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY},{passive:true});
+stage.addEventListener('touchend',e=>{if(sx==null)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.4)go(cur+(dx<0?1:-1));sx=null},{passive:true});
+setAuto(false);go(0);requestAnimationFrame(tick);
+</script>
+</body>
+</html>

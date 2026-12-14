@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cloud compute, explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+:root{
+  --paper:#EEF2FA;--surface:#FFFFFF;--ink:#18203F;--ink-2:#525B82;--line:#CBD3EA;--code:#E2E7F5;
+  --web:#2F6BFF;--db:#7A4CF5;--client:#F5A524;--client-ink:#A35F00;--vol:#E94A89;--teal:#0E9FAE;
+  --ok:#0F9D65;--bad:#E0433F;--warn:#D98200;--net:rgba(47,107,255,.06);--on-client:#2A1C00;
+  --note:#FFE38A;--note-ink:#3B2E00;--hl:rgba(245,165,36,.42);
+  --sans:"Bricolage Grotesque",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#151936;--surface:#1F2449;--ink:#ECEEFF;--ink-2:#A8AFD6;--line:#363E70;--code:#262C5A;
+  --web:#5C8DFF;--db:#9E80FF;--client:#FFBE3B;--client-ink:#FFCB5C;--vol:#FF6FA4;--teal:#29C3D2;
+  --ok:#33D08E;--bad:#FF6A6A;--warn:#FFB340;--net:rgba(92,141,255,.09);--note:#EBCF63;--note-ink:#2A2000;--hl:rgba(255,190,59,.30);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#151936;--surface:#1F2449;--ink:#ECEEFF;--ink-2:#A8AFD6;--line:#363E70;--code:#262C5A;
+  --web:#5C8DFF;--db:#9E80FF;--client:#FFBE3B;--client-ink:#FFCB5C;--vol:#FF6FA4;--teal:#29C3D2;
+  --ok:#33D08E;--bad:#FF6A6A;--warn:#FFB340;--net:rgba(92,141,255,.09);--note:#EBCF63;--note-ink:#2A2000;--hl:rgba(255,190,59,.30);color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px);background:var(--paper)}
+body{height:100%;margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px clamp(16px,3vw,44px) 4px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:-.01em}
+.brand svg{width:30px;height:22px}
+.where{font-size:15px;color:var(--ink-2);text-align:right}
+.where b{color:var(--ink);font-weight:650}
+.stage{position:relative;overflow:hidden}
+.scene{position:absolute;inset:0;display:grid;grid-template-columns:minmax(260px,.78fr) minmax(0,1.75fr);gap:clamp(16px,3.2vw,56px);align-items:center;padding:6px clamp(16px,3vw,44px) 10px;opacity:0;visibility:hidden;transform:translateX(48px);transition:opacity .45s ease,transform .6s cubic-bezier(.2,.8,.2,1),visibility 0s linear .6s}
+.scene.past{transform:translateX(-48px)}
+.scene.active{opacity:1;visibility:visible;transform:none;transition:opacity .55s ease .12s,transform .7s cubic-bezier(.2,.8,.2,1) .12s,visibility 0s}
+.copy{max-width:40ch;align-self:center;min-width:0}
+.copy h1{font-size:clamp(46px,6.6vw,98px);line-height:.95;letter-spacing:-.035em;margin:.08em 0 .25em;font-weight:800;font-variation-settings:"opsz" 96}
+.copy h2{font-size:clamp(26px,3.2vw,48px);line-height:1.04;letter-spacing:-.028em;margin:0 0 .45em;font-weight:760;font-variation-settings:"opsz" 96;text-wrap:balance}
+.copy p{font-size:clamp(15.5px,1.25vw,19px);line-height:1.45;color:var(--ink-2);margin:0 0 .75em;text-wrap:pretty}
+.copy p strong{color:var(--ink)}
+.copy code,.vis code{font-family:var(--mono);font-size:.84em;background:var(--code);color:var(--ink);padding:.06em .36em;border-radius:6px}
+.copy .rule{color:var(--ink);font-weight:680}
+.copy .rule span{background:linear-gradient(transparent 58%,var(--hl) 58%,var(--hl) 92%,transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.copy pre{font-family:var(--mono);font-size:13.5px;line-height:1.55;background:var(--code);color:var(--ink);padding:10px 12px;border-radius:10px;margin:0 0 .8em;overflow-x:auto;white-space:pre}
+.copy pre.yaml{font-size:12px;line-height:1.5;max-height:min(46vh,430px);overflow:auto}
+.copy .lede{font-size:clamp(18px,1.6vw,23px);color:var(--ink)}
+.copy .course{font-weight:650;color:var(--ink)}
+.copy .hint{font-size:14px}
+.rotate-hint{display:none}
+.start{font:inherit;font-weight:700;font-size:18px;padding:14px 24px 14px 20px;border-radius:999px;border:0;background:var(--ink);color:var(--paper);cursor:pointer;display:inline-flex;gap:10px;align-items:center;margin:.3em 0 1em;transition:background .2s,transform .15s}
+.start:hover{background:var(--web)}
+.start:active{transform:scale(.97)}
+.start svg{width:18px;height:18px}
+.vis{height:100%;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center}
+.vis>svg{width:100%;height:100%;max-height:100%;overflow:visible;font-size:15px}
+.controls{display:flex;align-items:center;gap:10px;padding:8px clamp(16px,3vw,44px) 14px}
+.btn{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;flex:none;padding:0;transition:transform .15s,background .2s}
+.btn:hover{background:var(--code)}
+.btn:active{transform:scale(.94)}
+.btn:disabled{opacity:.35;cursor:default}
+.btn svg{width:20px;height:20px}
+.btn.play{width:52px;height:52px;background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.play:hover{background:var(--web);border-color:var(--web)}
+:focus-visible{outline:3px solid var(--web);outline-offset:3px}
+.track{flex:1;display:flex;gap:4px;align-items:center;min-width:0}
+.seg{flex:1;height:28px;border:0;background:none;padding:0;cursor:pointer;display:flex;align-items:center;min-width:0}
+.seg.chstart{margin-left:7px}
+.seg i{display:block;width:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden;position:relative}
+.seg i b{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ink);border-radius:3px}
+.seg:hover i{background:var(--ink-2)}
+.count{font-family:var(--mono);font-size:13px;color:var(--ink-2);min-width:4.6em;text-align:right}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* takeaways + quiz */
+.take{list-style:none;margin:0;padding:0;display:grid;gap:clamp(10px,1.8vh,20px);width:100%;max-width:660px}
+.take li{display:grid;grid-template-columns:64px 1fr;gap:16px;align-items:center;font-size:clamp(15px,1.25vw,19px);line-height:1.4;color:var(--ink-2)}
+.take li b{color:var(--ink)}
+.take svg{width:64px;height:auto;overflow:visible}
+.quiz{width:100%;max-width:740px;display:grid;gap:14px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{perspective:1000px;border:0;background:none;padding:0;cursor:pointer;min-height:clamp(150px,23vh,210px);font:inherit;text-align:left;color:inherit;border-radius:18px}
+.card-inner{position:relative;display:block;width:100%;height:100%;min-height:inherit;transform-style:preserve-3d;transition:transform .65s cubic-bezier(.3,1.25,.5,1)}
+.card.flipped .card-inner{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.front{background:var(--surface);border:2px solid var(--line);border-top:7px solid var(--k)}
+.back{background:var(--ink);color:var(--paper);transform:rotateY(180deg)}
+.face small{font-size:13px;font-weight:650;color:var(--ink-2)}
+.back small{color:var(--paper);opacity:.7}
+.face .q{font-size:clamp(15px,1.2vw,18px);line-height:1.35;font-weight:620}
+.face em{margin-top:auto;font-style:normal;font-size:13px;color:var(--ink-2)}
+.again{justify-self:start;font:inherit;font-weight:650;font-size:15px;padding:10px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.again:hover{background:var(--code)}
+/* svg vocabulary */
+.vis text{fill:var(--ink);font-family:var(--sans);white-space:pre}
+.vis .m{font-family:var(--mono)}
+.vis .b{font-weight:700}
+.vis .mut{fill:var(--ink-2)}
+.vis .okc{fill:var(--ok)}.vis .badc{fill:var(--bad)}.vis .warnc{fill:var(--warn)}.vis .webc{fill:var(--web)}.vis .dbc{fill:var(--db)}.vis .clc{fill:var(--client-ink)}.vis .volc{fill:var(--vol)}.vis .tealc{fill:var(--teal)}.vis .wht{fill:#fff}.vis .inv{fill:var(--paper)}
+.f10{font-size:10px}.f11{font-size:11px}.f12{font-size:12px}.f13{font-size:13px}.f14{font-size:14px}.f15{font-size:15px}.f16{font-size:16px}.f17{font-size:17px}.f18{font-size:18px}.f20{font-size:20px}.f22{font-size:22px}.f30{font-size:30px}.f44{font-size:44px}
+.vis .cname{fill:var(--fg);font-size:15px;font-weight:750}
+.vis .csub{fill:var(--fg);font-family:var(--mono);font-size:10.5px;opacity:.85}
+.vis .ridge{stroke:rgba(255,255,255,.2);stroke-width:2;fill:none}
+.vis .capline{stroke:rgba(0,0,0,.14);stroke-width:2}
+.vis .eye{fill:#fff}.vis .pupil{fill:#18203F}
+.vis .mouth,.vis .lid{fill:none;stroke:var(--fg);stroke-width:3;stroke-linecap:round}
+.vis .ghost{fill-opacity:.12;stroke-width:2.5;stroke-dasharray:7 5}
+.vis .ghostf .eye{stroke:var(--fg);stroke-width:2}
+.vis .paper{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+.vis .paperfold{fill:none;stroke:var(--ink);stroke-width:2}
+.vis .panel{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+.vis .codebg{fill:var(--code)}
+.vis .sep{stroke:var(--line);stroke-width:1.5}
+.vis .net{fill:var(--net);stroke:var(--ink-2);stroke-width:2;stroke-dasharray:9 7}
+.vis .hostbox{fill:none;stroke:var(--line);stroke-width:2.5}
+.vis .aline{fill:none;stroke-linecap:round}
+.vis .draw{stroke-dasharray:1 1;stroke-linecap:butt}
+.vis .dashy{stroke-dasharray:6 6}
+.vis .ahead{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.vis .bub{fill:var(--surface);stroke-width:2;stroke-linejoin:round}
+.vis .note rect{fill:var(--note)}
+.vis .note text{fill:var(--note-ink);font-family:var(--mono);font-size:11.5px}
+.vis .hlbox{fill:var(--hl)}
+.vis .hlrow{fill:var(--hl)}
+.vis .badhl{fill:var(--bad);fill-opacity:.12}
+.vis .zz{fill:var(--ink-2);font-weight:800;font-size:15px}
+.vis .trackl{stroke:var(--line);stroke-width:6;stroke-linecap:round}
+.vis .post{fill:var(--ink-2)}
+.vis .okf{fill:var(--ok)}.vis .badf{fill:var(--bad)}.vis .warnf{fill:var(--warn)}.vis .mutf{fill:var(--ink-2)}.vis .inkf{fill:var(--ink)}
+.vis .ring{fill:none;stroke:var(--ink-2);stroke-width:2}
+.vis .axis{stroke:var(--ink-2);stroke-width:2;fill:none}
+.vis .playhead{stroke:var(--ink);stroke-width:2.5}
+.vis .pipe{fill:none;stroke:var(--vol);stroke-width:10;stroke-opacity:.6}
+.vis .spot{fill:none;stroke:var(--bad);stroke-width:2;stroke-dasharray:4 4}
+.vis .steth{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round}
+.vis .stampbox{fill:var(--surface);stroke:var(--bad);stroke-width:3}
+.vis .pill{fill:var(--surface);stroke-width:1.5}
+.vis .rowchip{fill:var(--note)}
+.vis .dim{fill:var(--paper);fill-opacity:.62}
+.vis .armstripe{stroke:var(--ink);stroke-width:12;stroke-dasharray:12 12}
+.vis .outline{fill:none;stroke:var(--ink);stroke-width:2.5}
+.vis .outline-bad{fill:none;stroke:var(--bad);stroke-width:2.5}
+.vis .glass{stroke-width:3;fill-opacity:.08}
+.vis .ic-ok-o{fill:var(--surface);stroke:var(--ok);stroke-width:2.5}
+.vis .ic-ok-s{fill:none;stroke:var(--ok);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.vis .ic-w{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.vis .ic-wf{fill:#fff}
+.vis .caret{fill:var(--ink)}
+.vis .folder{fill:var(--note);stroke:var(--note-ink);stroke-width:1.5}
+/* motion */
+.vis :is(.pop,.popout,.popoof,.drop,.poof,.shake,.wiggle,.pulse,.stamp,.fly,.slide,.bounce,.move,.travel,.press){transform-box:fill-box;transform-origin:center}
+.vis :is(.grow-x,.growshrink,.lift,.typing){transform-box:fill-box;transform-origin:left center}
+.vis .liftr{transform-box:fill-box;transform-origin:right center}
+@keyframes k-fade{from{opacity:0}to{opacity:1}}
+@keyframes k-out{from{opacity:1}to{opacity:0}}
+@keyframes k-up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes k-pop{0%{opacity:0;transform:scale(.45)}60%{opacity:1;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
+@keyframes k-poof{0%{opacity:1;transform:scale(1)}35%{opacity:1;transform:scale(1.12)}100%{opacity:0;transform:scale(.15)}}
+@keyframes k-drop{0%{opacity:0;transform:translateY(-140px)}55%{opacity:1;transform:translateY(6px)}75%{transform:translateY(-6px)}100%{opacity:1;transform:none}}
+@keyframes k-draw{from{opacity:1;stroke-dashoffset:1}to{opacity:1;stroke-dashoffset:0}}
+@keyframes k-flow{to{stroke-dashoffset:-24}}
+@keyframes k-travel{0%{opacity:0;transform:translate(0,0)}12%{opacity:1}88%{opacity:1}100%{opacity:0;transform:translate(var(--tx),var(--ty))}}
+@keyframes k-move{from{transform:translate(0,0)}to{transform:translate(var(--tx,0px),var(--ty,0px))}}
+@keyframes k-fly{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--tx),var(--ty)) scale(.35)}}
+@keyframes k-slide{from{opacity:0;transform:translate(var(--dx,0px),var(--dy,0px))}to{opacity:1;transform:none}}
+@keyframes k-shake{0%,100%{transform:translateX(0)}15%,55%{transform:translateX(-7px)}35%,75%{transform:translateX(7px)}}
+@keyframes k-wiggle{0%,100%{transform:rotate(0)}20%,60%{transform:rotate(-5deg)}40%,80%{transform:rotate(5deg)}}
+@keyframes k-float{0%{opacity:0;transform:translate(0,0)}25%{opacity:1}100%{opacity:0;transform:translate(8px,-22px)}}
+@keyframes k-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+@keyframes k-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+@keyframes k-blip{0%{opacity:0}18%{opacity:1}70%{opacity:1}100%{opacity:0}}
+@keyframes k-growx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes k-shrinkx{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes k-stamp{0%{opacity:0;transform:scale(1.7) rotate(-3deg)}70%{opacity:1;transform:scale(.96) rotate(-3deg)}100%{opacity:1;transform:scale(1) rotate(-3deg)}}
+@keyframes k-lift{from{transform:rotate(0)}to{transform:rotate(-72deg)}}
+@keyframes k-liftr{from{transform:rotate(0)}to{transform:rotate(72deg)}}
+@keyframes k-press{0%{transform:translateY(0)}45%,60%{transform:translateY(var(--ty))}100%{transform:translateY(0)}}
+@keyframes k-bounce{0%{opacity:0;transform:translate(0,0)}10%{opacity:1}60%{opacity:1;transform:translate(var(--tx),var(--ty))}100%{opacity:0;transform:translate(calc(var(--tx) - 70px),calc(var(--ty) + 40px)) rotate(-25deg)}}
+@keyframes k-type{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.on .fade{animation:k-fade .5s ease var(--d,0s) both}
+.on .out{animation:k-out .35s ease var(--o,0s) forwards}
+.on .inout{animation:k-fade .45s ease var(--d,0s) both,k-out .35s ease var(--o,9s) forwards}
+.on .up{animation:k-up .6s cubic-bezier(.2,.8,.2,1) var(--d,0s) both}
+.on .pop{animation:k-pop .55s cubic-bezier(.3,1.3,.5,1) var(--d,0s) both}
+.on .popout{animation:k-pop .5s cubic-bezier(.3,1.3,.5,1) var(--d,0s) both,k-out .35s ease var(--o,9s) forwards}
+.on .popoof{animation:k-pop .5s cubic-bezier(.3,1.3,.5,1) var(--d,0s) both,k-poof .55s ease-in var(--o,9s) forwards}
+.on .poof{animation:k-poof .55s ease-in var(--o,0s) forwards}
+.on .drop{animation:k-drop .85s ease-out var(--d,0s) both}
+.on .draw{animation:k-draw var(--dur,.7s) ease-in-out var(--d,0s) both}
+.on .drawout{animation:k-draw var(--dur,.7s) ease-in-out var(--d,0s) both,k-out .3s ease var(--o,9s) forwards}
+.on .dashy.fade{animation:k-fade .5s ease var(--d,0s) both,k-flow 1.1s linear var(--d,0s) infinite}
+.on .travel{animation:k-travel var(--dur,.9s) ease-in-out var(--d,0s) var(--n,1) both}
+.on .move{animation:k-move var(--dur,1s) var(--ease,cubic-bezier(.45,0,.25,1)) var(--d,0s) forwards}
+.on .fly{animation:k-fly var(--dur,.7s) cubic-bezier(.5,0,.3,1) var(--d,0s) forwards}
+.on .slide{animation:k-slide .7s cubic-bezier(.2,.8,.2,1) var(--d,0s) both}
+.on .shake{animation:k-shake .5s ease var(--d,0s) 1}
+.on .wiggle{animation:k-wiggle .8s ease var(--d,0s) 1}
+.on .zz{animation:k-float 2.4s ease-out var(--d,0s) infinite both}
+.on .pulse{animation:k-pulse 1.1s ease-in-out var(--d,0s) infinite}
+.on .blink{animation:k-blink 1s steps(1) var(--d,0s) infinite}
+.on .blip{animation:k-blip var(--dur,.9s) ease var(--d,0s) both}
+.on .grow-x{animation:k-growx var(--dur,.9s) var(--ease,cubic-bezier(.2,.8,.2,1)) var(--d,0s) both}
+.on .growshrink{animation:k-growx var(--dur,.9s) cubic-bezier(.2,.8,.2,1) var(--d,0s) both,k-shrinkx .45s ease-in var(--o,9s) forwards}
+.on .stamp{animation:k-stamp .45s cubic-bezier(.3,1.2,.5,1) var(--d,0s) both}
+.on .lift{animation:k-lift .7s cubic-bezier(.3,1.3,.5,1) var(--d,0s) forwards}
+.on .liftr{animation:k-liftr .7s cubic-bezier(.3,1.3,.5,1) var(--d,0s) forwards}
+.on .press{animation:k-press var(--dur,1.2s) ease-in-out var(--d,0s) 1}
+.on .bounce{animation:k-bounce var(--dur,1.4s) ease-in-out var(--d,0s) both}
+.on .typing{animation:k-type var(--dur,1s) var(--d,0s) both}
+.scene:not(.on) :is(.fade,.inout,.up,.pop,.popout,.popoof,.drop,.draw,.drawout,.travel,.slide,.zz,.blip,.stamp,.bounce,.grow-x,.growshrink){opacity:0}
+.scene:not(.on) .typing{transform:scaleX(0)}
+@media (max-width:820px),(max-aspect-ratio:1/1){
+  .scene{grid-template-columns:1fr;grid-template-rows:auto auto;align-items:start;align-content:start;overflow-y:auto;gap:10px;padding-top:4px}
+  .copy{max-width:62ch}
+  .copy h2{font-size:clamp(24px,6.2vw,36px);margin-bottom:.35em}
+  .copy p{font-size:15px;margin-bottom:.5em}
+  .copy pre.yaml{max-height:30vh}
+  .vis{height:auto}
+  .vis>svg{height:auto;max-height:64vh}
+}
+@media (max-width:600px) and (orientation:portrait){.rotate-hint{display:block}.cards{grid-template-columns:1fr}.card{min-height:130px}}
+@media (max-width:480px){.count{display:none}.btn{width:40px;height:40px}.btn.play{width:46px;height:46px}.brand span{font-size:14px}.where{font-size:13px}}
+@media (prefers-reduced-motion:reduce){
+  .scene,.scene.past,.scene.active{transform:none!important}
+  .scene{transition:opacity .25s ease,visibility 0s linear .25s}
+  .scene.active{transition:opacity .25s ease,visibility 0s}
+  .scene.on *{animation-duration:1ms!important;animation-iteration-count:1!important}
+  .card-inner{transition:none}
+}
+
+.vis .podseam{fill:none;stroke:rgba(255,255,255,.32);stroke-width:2.5;stroke-linecap:round}
+.vis .tagb{fill:var(--surface);stroke-width:2}
+.vis .deskbody{fill:var(--surface);stroke:var(--ink);stroke-width:2}
+.vis .clippaper{fill:var(--surface)}
+.vis .clipclip{fill:var(--ink-2)}
+.vis .lbl{fill:var(--note)}
+.vis .lbltxt{fill:var(--note-ink)}
+.vis .nodebox{fill:var(--net);stroke:var(--ink);stroke-width:2.5}
+.vis .door{fill:var(--client);stroke:var(--ink);stroke-width:2}
+.vis .road{fill:none;stroke:var(--line);stroke-width:22;stroke-linecap:round}
+.vis .roadmid{fill:none;stroke:var(--surface);stroke-width:2.5;stroke-dasharray:10 10}
+.vis .rope{fill:none;stroke:var(--bad);stroke-width:7;stroke-linecap:round}
+.vis .stanchion{fill:var(--ink-2)}
+.vis .pipe2{fill:none;stroke:var(--teal);stroke-width:14;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:.28}
+.vis .flow{fill:none;stroke:var(--teal);stroke-width:4;stroke-dasharray:6 10;stroke-linecap:round}
+.vis .stop{fill:var(--surface);stroke:var(--ink-2);stroke-width:2.5}
+.vis .cniband{fill:var(--teal);fill-opacity:.1;stroke:var(--teal);stroke-width:2}
+.vis .valve{fill:var(--surface);stroke:var(--ink);stroke-width:2.5}
+.vis .brk{fill:none;stroke-width:2}
+@keyframes k-flow16{to{stroke-dashoffset:-32}}
+.on .flow.fade{animation:k-fade .5s ease var(--d,0s) both,k-flow16 .9s linear var(--d,0s) infinite}
+.on .flow.inout{animation:k-fade .5s ease var(--d,0s) both,k-out .35s ease var(--o,9s) forwards,k-flow16 .9s linear var(--d,0s) infinite}
+.take{gap:clamp(8px,1.5vh,18px)}
+.take svg{max-height:52px}
+.copy h1.long{font-size:clamp(36px,4.2vw,64px)}
+@keyframes k-unwind{from{stroke-dashoffset:0}to{stroke-dashoffset:1}}
+.on .unwind{animation:k-unwind var(--dur,3s) linear var(--d,0s) both}
+@keyframes k-spin{to{transform:rotate(360deg)}}
+.vis .spin{transform-box:fill-box;transform-origin:center}
+.on .spin{animation:k-spin 2.4s linear var(--d,0s) infinite}
+@keyframes k-ring{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
+.vis .ringy{transform-box:fill-box;transform-origin:center}
+.on .ringy{animation:k-ring .22s linear var(--d,0s) 6}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 30 22" aria-hidden="true"><rect x="3" y="2" width="24" height="18" rx="3" fill="var(--web)"/><rect x="7" y="6" width="16" height="10" rx="2" fill="#fff" fill-opacity=".85"/><path d="M10 11H20" stroke="var(--ok)" stroke-width="2.5"/></svg><span>Cloud compute, explained</span></div>
+    <div class="where" id="chap"></div>
+  </header>
+  <main class="stage" id="stage"></main>
+  <nav class="controls" aria-label="Explainer controls">
+    <button class="btn" id="prev" aria-label="Previous scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="btn play" id="play" aria-label="Start auto-play" aria-pressed="false"></button>
+    <button class="btn" id="next" aria-label="Next scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    <div class="track" id="track"></div>
+    <span class="count" id="count"></span>
+    <button class="btn" id="replay" aria-label="Replay this scene"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg></button>
+  </nav>
+  <div class="sr" aria-live="polite" id="live"></div>
+</div>
+<script>
+const I=n=>'\u00A0'.repeat(n);
+const S=o=>{const p=[];for(const k in o){const v=o[k];if(v==null)continue;const sec=['d','o','dur'].includes(k),px=['tx','ty','dx','dy'].includes(k);p.push(`--${k}:${v}${sec?'s':px?'px':''}`)}return p.length?`style="${p.join(';')}"`:''};
+const G=(inner,o={})=>{const{x,y,an,...v}=o;let g=an?`<g class="${an}" ${S(v)}>${inner}</g>`:inner;if(x!=null||y!=null)g=`<g transform="translate(${x||0} ${y||0})">${g}</g>`;return g};
+const T=(x,y,s,o={})=>{const{c='',a,an='fade',d=0,o:oo}=o;return `<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''} class="${c} ${an}" ${an?S({d,o:oo}):''}>${s}</text>`};
+const svg=(inner,label)=>`<svg viewBox="0 0 800 500" role="img" aria-label="${label}" xml:space="preserve">${inner}</svg>`;
+let UID=0;
+
+function face(m,w,h){
+  const a=w*.36,b=w*.64,ey=h*.56,mx=w/2,my=h*.75;
+  if(m==='sleepy')return `<path class="lid" d="M${a-7} ${ey}q7 5 14 0M${b-7} ${ey}q7 5 14 0"/><path class="mouth" d="M${mx-5} ${my}h10"/>`;
+  const eyes=`<circle cx="${a}" cy="${ey}" r="8" class="eye"/><circle cx="${a+1}" cy="${ey+1}" r="3.8" class="pupil"/><circle cx="${b}" cy="${ey}" r="8" class="eye"/><circle cx="${b+1}" cy="${ey+1}" r="3.8" class="pupil"/>`;
+  const M={happy:`<path class="mouth" d="M${mx-11} ${my-3}q11 10 22 0"/>`,sad:`<path class="mouth" d="M${mx-10} ${my+4}q10 -9 20 0"/>`,flat:`<path class="mouth" d="M${mx-8} ${my}h16"/>`,worried:`<path class="mouth" d="M${mx-11} ${my+2}q5.5 -5 11 0q5.5 5 11 0"/>`,wow:`<ellipse class="mouth" cx="${mx}" cy="${my}" rx="5" ry="6"/>`};
+  return eyes+(M[m]||M.happy);
+}
+const ZZ=w=>`<text x="${w-26}" y="14" class="zz" style="--d:0s">z</text><text x="${w-14}" y="4" class="zz" style="--d:.8s">z</text><text x="${w-2}" y="-6" class="zz" style="--d:1.6s">Z</text>`;
+
+function crate({x=0,y=0,w=140,h=96,k='web',name='',sub='',mood='happy',m2,t2,m3,t3,an='',v={},s=1,ghost=false,extra=''}={}){
+  const fg=ghost?(k==='client'?'var(--client-ink)':`var(--${k})`):(k==='client'?'var(--on-client)':'#fff');
+  let r='';for(let i=16;i<w-8;i+=16)r+=`M${i} 30V${h-8}`;
+  const seq=[[mood,0]];if(m2)seq.push([m2,t2]);if(m3)seq.push([m3,t3]);
+  let faces='';
+  seq.forEach(([m,t],i)=>{const nx=seq[i+1];let cls='',st={};
+    if(i>0){cls='fade';st.d=t}
+    if(nx){cls=cls?'inout':'out';st.o=nx[1]}
+    faces+=`<g${cls?` class="${cls}" ${S(st)}`:''}>${face(m,w,h)}${m==='sleepy'?ZZ(w):''}</g>`;});
+  const body=ghost?`<rect width="${w}" height="${h}" rx="14" class="ghost" style="stroke:var(--${k});fill:var(--${k})"/>`
+    :`<rect width="${w}" height="${h}" rx="14" style="fill:var(--${k})"/><path d="${r}" class="ridge"/><path d="M8 27H${w-8}" class="capline"/>`;
+  let g=`<g class="${ghost?'ghostf':''}" style="--fg:${fg}">${body}${name?`<text x="12" y="19" class="cname">${name}</text>`:''}${sub?`<text x="${w-10}" y="18" text-anchor="end" class="csub">${sub}</text>`:''}${faces}${extra}</g>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}">${g}</g>`;
+}
+
+function drum({x=0,y=0,w=130,h=110,label='postgres_data',an='',v={},fs=12,ring=.5,extra=''}={}){
+  const rx=w/2,ry=13,ry2=Math.round(h*ring);
+  let g=`<path d="M0 ${ry}V${h-ry}A${rx} ${ry} 0 0 0 ${w} ${h-ry}V${ry}" style="fill:var(--vol)"/><ellipse cx="${rx}" cy="${ry}" rx="${rx}" ry="${ry}" style="fill:var(--vol)"/><ellipse cx="${rx}" cy="${ry}" rx="${rx}" ry="${ry}" fill="#fff" fill-opacity=".28"/><path d="M0 ${ry2}A${rx} ${ry} 0 0 0 ${w} ${ry2}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>${label?`<text x="${rx}" y="${h-12}" text-anchor="middle" class="m b wht" style="font-size:${fs}px">${label}</text>`:''}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+
+function bubPath(W,H,tail,tp){
+  const top=tail==='tl'?`H${tp}L${tp+4} -12L${tp+14} 0H${W-12}`:`H${W-12}`;
+  const bot=tail==='bl'?`H${tp+14}L${tp+4} ${H+12}L${tp} ${H}H12`:`H12`;
+  return `M12 0${top}Q${W} 0 ${W} 12V${H-12}Q${W} ${H} ${W-12} ${H}${bot}Q0 ${H} 0 ${H-12}V12Q0 0 12 0Z`;
+}
+function bubble(x,y,txt,{w,c='var(--ink)',fs=14,mono=true,tail='bl',tp=16,an='pop',d=0,o}={}){
+  const plain=txt.replace(/<[^>]+>/g,'').replace(/&[a-z#0-9]+;/g,'x');
+  const W=w||Math.round(plain.length*fs*(mono?.6:.56)+26),H=fs+18;
+  const inner=`<path d="${bubPath(W,H,tail,tp)}" class="bub" style="stroke:${c}"/><text x="13" y="${(H/2+fs*.36).toFixed(1)}" class="${mono?'m ':''}b" style="fill:${c};font-size:${fs}px">${txt}</text>`;
+  let a=an;if(o!=null)a=an==='pop'?'popout':an==='fade'?'inout':an;
+  return G(inner,{x,y,an:a,d,o});
+}
+
+function arrow(p,{c='var(--ink)',d=0,dur=.7,w=2.5,dash=false}={}){
+  let path,fx,fy;const{x1,y1,x2,y2,q,c1,c2,poly}=p;let ex=x2,ey=y2;
+  if(poly){path='M'+poly.map(pt=>pt.join(' ')).join('L');const n=poly.length;[ex,ey]=poly[n-1];[fx,fy]=poly[n-2]}
+  else if(c1){path=`M${x1} ${y1}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${x2} ${y2}`;[fx,fy]=c2}
+  else if(q){path=`M${x1} ${y1}Q${q[0]} ${q[1]} ${x2} ${y2}`;[fx,fy]=q}
+  else{path=`M${x1} ${y1}L${x2} ${y2}`;fx=x1;fy=y1}
+  const ang=Math.atan2(ey-fy,ex-fx),L=12;
+  const h1=[ex+L*Math.cos(ang+2.55),ey+L*Math.sin(ang+2.55)],h2=[ex+L*Math.cos(ang-2.55),ey+L*Math.sin(ang-2.55)];
+  const head=`<path d="M${h1[0].toFixed(1)} ${h1[1].toFixed(1)}L${ex} ${ey}L${h2[0].toFixed(1)} ${h2[1].toFixed(1)}" class="ahead fade" style="stroke:${c};stroke-width:${w};--d:${(d+dur*.8).toFixed(2)}s"/>`;
+  const line=dash?`<path d="${path}" class="aline dashy fade" style="stroke:${c};stroke-width:${w};--d:${d}s"/>`
+    :`<path d="${path}" pathLength="1" class="aline draw" style="stroke:${c};stroke-width:${w};--d:${d}s;--dur:${dur}s"/>`;
+  return `<g>${line}${head}</g>`;
+}
+const packet=(x1,y1,x2,y2,{d=0,dur=.8,c='var(--web)',r=7}={})=>`<circle cx="${x1}" cy="${y1}" r="${r}" class="travel" style="fill:${c};--d:${d}s;--dur:${dur}s;--tx:${x2-x1}px;--ty:${y2-y1}px"/>`;
+
+function icon(t,x,y,{d=0,o,r=14,an='pop'}={}){
+  const s=r/14;
+  const sym={
+    kept:`<circle r="14" class="ic-ok-o"/><path d="M-6 0l4 4 8-8" class="ic-ok-s"/>`,
+    yes:`<circle r="14" class="okf"/><path d="M-6 0l4 4 8-8" class="ic-w"/>`,
+    no:`<circle r="14" class="badf"/><path d="M-5 -5l10 10M5 -5l-10 10" class="ic-w"/>`,
+    stop:`<circle r="14" class="mutf"/><path d="M-3.5 -5v10M3.5 -5v10" class="ic-w"/>`,
+    play:`<circle r="14" class="okf"/><path d="M-3.5 -6L6 0L-3.5 6Z" class="ic-wf"/>`,
+    restart:`<circle r="14" style="fill:var(--web)"/><path d="M6 1.5A6.2 6.2 0 1 1 3.6 -5" class="ic-w"/><path d="M4.5 -9.5L4 -4.6L-0.8 -5.6" class="ic-w"/>`,
+    plus:`<circle r="14" class="okf"/><path d="M0 -6V6M-6 0H6" class="ic-w"/>`,
+    warn:`<circle r="14" class="warnf"/><path d="M0 -6.5V1.5" class="ic-w"/><circle cy="6" r="1.7" class="ic-wf"/>`
+  }[t];
+  const a=o!=null?(an==='pop'?'popout':an):an;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}"><g class="${a}" ${S({d,o})}>${sym}</g></g>`;
+}
+function typed(x,y,str,{fs=15,d=0,dur=1,c=''}={}){
+  const id='clip'+(UID++),w=str.length*fs*.6+6;
+  return `<clipPath id="${id}"><rect x="${x-2}" y="${y-fs}" width="${w}" height="${fs*1.5}" class="typing" style="--d:${d}s;--dur:${dur}s;animation-timing-function:steps(${str.length},end)"/></clipPath><text x="${x}" y="${y}" class="m ${c}" clip-path="url(#${id})" style="font-size:${fs}px">${str}</text>`;
+}
+function browser(x,y,w,h,addr,o={}){
+  return G(`<rect width="${w}" height="${h}" rx="10" class="panel"/><path d="M0 22H${w}" class="sep"/><circle cx="12" cy="11" r="3.5" class="badf"/><circle cx="24" cy="11" r="3.5" class="warnf"/><circle cx="36" cy="11" r="3.5" class="okf"/><rect x="8" y="32" width="${w-16}" height="24" rx="6" class="codebg"/><text x="16" y="49" class="m f12">${addr}</text>`,{x,y,...o});
+}
+const glass=(x,y,w,h,k,label,o={})=>G(`<rect width="${w}" height="${h}" rx="16" class="glass" style="stroke:var(--${k});fill:var(--${k})"/><path d="M0 16Q0 0 16 0H${label.length*8.2+30}V28H0Z" style="fill:var(--${k})"/><text x="14" y="19" class="f14 b" style="fill:${k==='client'?'var(--on-client)':'#fff'}">${label}</text>`,{x,y,...o});
+const codeLine=(x,y,s,c='')=>`<text x="${x}" y="${y}" class="m ${c}">${s}</text>`;
+// ---------- Day 10 helpers ----------
+function faceSeq(seq,w,h){let f='';seq.forEach(([m,t],i)=>{const nx=seq[i+1];let cls='',st={};if(i>0){cls='fade';st.d=t}if(nx){cls=cls?'inout':'out';st.o=nx[1]}f+=`<g${cls?` class="${cls}" ${S(st)}`:''}>${face(m,w,h)}${m==='sleepy'?ZZ(w):''}</g>`});return f}
+function pod({x=0,y=0,w=104,h=74,k='web',ip='',mood='happy',m2,t2,m3,t3,an='',v={},s=1,ghost=false,extra='',under=''}={}){
+  const fg=ghost?(k==='client'?'var(--client-ink)':`var(--${k})`):(k==='client'?'var(--on-client)':'#fff');
+  const r=Math.min(h/2,34),seq=[[mood,0]];if(m2)seq.push([m2,t2]);if(m3)seq.push([m3,t3]);
+  const body=ghost?`<rect width="${w}" height="${h}" rx="${r}" class="ghost" style="stroke:var(--${k});fill:var(--${k})"/>`
+    :`<rect width="${w}" height="${h}" rx="${r}" style="fill:var(--${k})"/><path d="M${(r*.75).toFixed(1)} 12Q${w/2} 2 ${(w-r*.75).toFixed(1)} 12" class="podseam"/>`;
+  let g=`<g class="${ghost?'ghostf':''}" style="--fg:${fg}">${body}${faceSeq(seq,w,h)}${extra}</g>${ip?`<text x="${w/2}" y="${h+17}" text-anchor="middle" class="m f12 mut">${ip}</text>`:''}${under}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}">${g}</g>`;
+}
+const tagW=t=>Math.round(t.length*7.2+26);
+const tagD=w=>`M0 12L9.5 1.5Q11 0 13 0H${w-5}Q${w} 0 ${w} 5V19Q${w} 24 ${w-5} 24H13Q11 24 9.5 22.5Z`;
+const tagRaw=(t,k='ink-2')=>`<path d="${tagD(tagW(t))}" class="tagb" style="stroke:var(--${k})"/><circle cx="11" cy="12" r="2.5" style="fill:var(--${k})"/><text x="19" y="16.5" class="m f12">${t}</text>`;
+const tag=(x,y,t,{k='ink-2',an='fade',d=0,o}={})=>G(tagRaw(t,k),{x,y,an:o!=null?'inout':an,d,o});
+const tagHL=(x,y,t,ok,{d=0,o}={})=>{const c=ok?'ok':'bad';return `<path transform="translate(${x} ${y})" d="${tagD(tagW(t))}" class="${o!=null?'inout':'fade'}" style="fill:var(--${c});fill-opacity:.18;stroke:var(--${c});stroke-width:3;--d:${d}s${o!=null?`;--o:${o}s`:''}"/>`};
+function desk({x=0,y=0,w=170,name='Service: web',ip='',sub='',an='',v={},s=1,extra=''}={}){
+  let g=`<path d="M30 28V46M${w-30} 28V46" style="stroke:var(--ink-2);stroke-width:3"/><rect x="6" width="${w-12}" height="30" rx="8" class="inkf"/><text x="${w/2}" y="20" text-anchor="middle" class="f14 b inv">${name}</text><path d="M${w-64} 46a11 11 0 0 1 22 0Z" style="fill:var(--client)"/><circle cx="${w-53}" cy="33" r="2.6" style="fill:var(--client)"/><rect y="45" width="${w}" height="11" rx="4" class="inkf"/><rect x="8" y="56" width="${w-16}" height="58" rx="6" class="deskbody"/>${ip?`<text x="${w/2}" y="${sub?81:90}" text-anchor="middle" class="m f14 b">${ip}</text>`:''}${sub?`<text x="${w/2}" y="${ip?101:90}" text-anchor="middle" class="f12 mut">${sub}</text>`:''}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})${s!==1?` scale(${s})`:''}">${g}</g>`;
+}
+function clip({x=0,y=0,w=210,h=160,title='EndpointSlice',an='',v={},extra=''}={}){
+  let g=`<rect width="${w}" height="${h}" rx="10" class="inkf"/><rect x="8" y="12" width="${w-16}" height="${h-20}" rx="4" class="clippaper"/><rect x="${w/2-28}" y="-7" width="56" height="18" rx="5" class="clipclip"/><text x="20" y="38" class="f13 b">${title}</text><path d="M20 48H${w-20}" class="sep"/>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function book({x=0,y=0,w=160,h=96,title='CoreDNS',sub='10.96.0.10',an='',v={},extra=''}={}){
+  let g=`<rect x="7" y="7" width="${w}" height="${h}" rx="8" style="fill:var(--note)"/><rect width="${w}" height="${h}" rx="8" class="inkf"/><path d="M18 6V${h-6}" style="stroke:var(--paper);stroke-opacity:.3;stroke-width:3"/><text x="30" y="${h/2-3}" class="f17 b inv">${title}</text>${sub?`<text x="30" y="${h/2+19}" class="m f12 inv" opacity=".78">${sub}</text>`:''}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function letterG(label=''){const w=Math.round(label.length*7.2+16);
+  return `<rect x="-14" y="-10" width="28" height="20" rx="3" class="paper"/><path d="M-14 -9L0 2L14 -9" class="paperfold"/>${label?`<rect x="${-w/2}" y="-40" width="${w}" height="22" rx="6" class="lbl"/><text x="0" y="-25" text-anchor="middle" class="m f12 b lbltxt">${label}</text>`:''}`}
+const sendL=(x1,y1,x2,y2,{d=0,dur=.8,label=''}={})=>`<g transform="translate(${x1} ${y1})"><g class="travel" ${S({d,dur,tx:x2-x1,ty:y2-y1})}>${letterG(label)}</g></g>`;
+const svcChip=(x,y,name,{w=170,an='pop',d=0}={})=>G(`<rect width="${w}" height="44" rx="12" class="deskbody"/><path d="M13 30a10 10 0 0 1 20 0Z" style="fill:var(--client)"/><rect x="10" y="29" width="26" height="4" rx="2" class="inkf"/><text x="44" y="28" class="f14 b">${name}</text>`,{x,y,an,d});
+const shieldP=`<path d="M0 -17L14 -11V0C14 9 7 15 0 18C-7 15 -14 9 -14 0V-11Z" class="inkf"/><path d="M-6 0l4 4 8-8" style="fill:none;stroke:var(--paper);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round"/>`;
+const shield=(x,y,{s=1,an='pop',d=0}={})=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="${an}" ${S({d})}>${shieldP}</g></g>`;
+const pill=(x,y,txt,{c='ok',an='pop',d=0}={})=>{const w=Math.round(txt.length*7.6+30);return G(`<rect width="${w}" height="24" rx="12" class="pill" style="stroke:var(--${c})"/><circle cx="13" cy="12" r="4.5" style="fill:var(--${c})"/><text x="23" y="16.5" class="f13 b">${txt}</text>`,{x,y,an,d})};
+const chipT=(t,w)=>`<rect x="${-w/2}" y="-12" width="${w}" height="24" rx="12" class="lbl"/><text x="0" y="5" text-anchor="middle" class="m f12 b lbltxt">${t}</text>`;
+const flyChip=(x1,y1,x2,y2,t,{d=0,dur=.8}={})=>`<g transform="translate(${x1} ${y1})"><g class="travel" ${S({d,dur,tx:x2-x1,ty:y2-y1})}>${chipT(t,Math.round(t.length*7.2+22))}</g></g>`;
+// ---------- Day 11 helpers ----------
+function ticket({x=0,y=0,w=170,h=96,title='PVC',lines=[],an='',v={},extra='',k='client'}={}){
+  const n=9,m=h/2;
+  const d=`M10 0H${w-10}Q${w} 0 ${w} 10V${m-n}A${n} ${n} 0 0 0 ${w} ${m+n}V${h-10}Q${w} ${h} ${w-10} ${h}H10Q0 ${h} 0 ${h-10}V${m+n}A${n} ${n} 0 0 0 0 ${m-n}V10Q0 0 10 0Z`;
+  let g=`<path d="${d}" class="paper"/><path d="M10 1H${w-10}Q${w-1} 1 ${w-1} 10V12H1V10Q1 1 10 1Z" style="fill:var(--${k})"/><text x="14" y="${m-9}" class="m f13 b">${title}</text><path d="M${n+5} ${m}H${w-n-5}" class="sep" style="stroke-dasharray:4 4"/>${lines.map((l,i)=>`<text x="14" y="${m+22+i*18}" class="m f12">${l}</text>`).join('')}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function pad({x=0,y=0,w=120,h=86,title='emptyDir',lines=[],an='',v={},extra=''}={}){
+  let rings='';for(let i=14;i<=w-20;i+=22)rings+=`<rect x="${i}" y="-6" width="6" height="14" rx="3" class="inkf"/>`;
+  let g=`<rect width="${w}" height="${h}" rx="8" style="fill:var(--note)"/>${rings}<text x="12" y="28" class="m f12 b lbltxt">${title}</text>${lines.map((l,i)=>`<text x="12" y="${50+i*18}" class="m f12 lbltxt">${l}</text>`).join('')}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function rack({x=0,y=0,w=110,h=90,label='backing storage',an='',v={}}={}){
+  const sh=(h-20)/3;let g=`<rect width="${w}" height="${h}" rx="10" style="fill:var(--ink-2)"/>`;
+  for(let i=0;i<3;i++){const yy=10+i*sh;g+=`<rect x="10" y="${yy}" width="${w-20}" height="${sh-6}" rx="4" fill="#fff" fill-opacity=".16"/><circle cx="${w-22}" cy="${yy+(sh-6)/2}" r="3.5" class="okf"/>`}
+  if(label)g+=`<text x="${w/2}" y="${h+18}" text-anchor="middle" class="f12 mut">${label}</text>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function menuCard({x=0,y=0,w=200,h=150,title='StorageClass',rows='',an='',v={}}={}){
+  let g=`<rect width="${w}" height="${h}" rx="12" class="panel"/><path d="M12 0H${w-12}Q${w} 0 ${w} 12V32H0V12Q0 0 12 0Z" class="inkf"/><text x="14" y="21" class="f14 b inv">${title}</text>${rows}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const HAT=w=>`<path d="M${w/2-36} -2Q${w/2-46} -20 ${w/2-28} -24Q${w/2-20} -40 ${w/2} -32Q${w/2+18} -42 ${w/2+28} -24Q${w/2+46} -20 ${w/2+36} -2Z" style="fill:#fff;stroke:var(--ink);stroke-width:2;stroke-linejoin:round"/>`;
+const nodeBox=(x,y,w,h,label,o={})=>G(`<rect width="${w}" height="${h}" rx="14" class="nodebox"/><text x="12" y="22" class="f13 b">${label}</text>`,{x,y,...o});
+const jersey=n=>`<circle cx="16" cy="16" r="12" class="stop"/><text x="16" y="21" text-anchor="middle" class="f13 b">${n}</text>`;
+const fileI=`<path d="M0 3Q0 0 3 0H12L18 6V21Q18 24 15 24H3Q0 24 0 21Z" class="paper"/><path d="M12 0.5V6H17.5" class="paperfold"/>`;
+const fileChip=(x,y,name,{an='fade',d=0,o,c=''}={})=>G(`${fileI}<text x="26" y="17" class="m f13 ${c}">${name}</text>`,{x,y,an:o!=null?'inout':an,d,o});
+const flyFile=(x1,y1,x2,y2,name='',{d=0,dur=.9}={})=>`<g transform="translate(${x1} ${y1})"><g class="travel" ${S({d,dur,tx:x2-x1,ty:y2-y1})}>${fileI}${name?`<text x="24" y="16" class="m f12 b">${name}</text>`:''}</g></g>`;
+const PENCIL=`<path d="M-7 7L-6 2L4 -8L8 -4L-2 6Z" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8;stroke-linejoin:round"/>`;
+const EYE=`<path d="M-10 0Q0 -8 10 0Q0 8 -10 0Z" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle r="3" class="inkf"/>`;
+const LOCK=`<path d="M-6 -2V-7A6 6 0 0 1 6 -7V-2" style="fill:none;stroke:var(--ink);stroke-width:2.5"/><rect x="-9" y="-3" width="18" height="15" rx="3" class="inkf"/>`;
+const TRASH=`<rect x="-6" y="0" width="72" height="10" rx="3" class="inkf"/><rect x="22" y="-6" width="16" height="8" rx="2" class="inkf"/><path d="M2 14H58L54 76H6Z" style="fill:var(--surface);stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round"/><path d="M20 26V64M30 26V64M40 26V64" style="stroke:var(--ink-2);stroke-width:2.5"/>`;
+const sym=(g,x,y,{d=0,an='pop',s=1}={})=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="${an}" ${S({d})}>${g}</g></g>`;
+const STAIRS=`<rect x="0" y="34" width="15" height="14" rx="3" style="fill:var(--web)"/><rect x="16" y="23" width="15" height="25" rx="3" style="fill:var(--teal)"/><rect x="32" y="12" width="15" height="36" rx="3" style="fill:var(--db)"/><rect x="48" y="1" width="15" height="47" rx="3" style="fill:var(--vol)"/>`;
+const term=(x,y,w,h,L,{fs=12,lh=24,top=26,d=0}={})=>G(`<rect width="${w}" height="${h}" rx="12" class="codebg"/>`+L.map(([t,c,dd],i)=>T(16,top+i*lh,t.replace(/ /g,'\u00A0'),{c:`m f${fs} ${c}`,d:dd})).join(''),{x,y,an:'fade',d});
+const chipsRow=(x,y,arr,{maxX=380,d=0,k='line'}={})=>{let s='',cx=x,cy=y;arr.forEach((t,i)=>{const w=Math.round(t.length*6.9+22);if(cx+w>maxX){cx=x;cy+=36}s+=G(`<rect width="${w}" height="28" rx="14" class="pill" style="stroke:var(--${k})"/><text x="${w/2}" y="19" text-anchor="middle" class="f13">${t}</text>`,{x:cx,y:cy,an:'pop',d:d+i*.15});cx+=w+8});return s};
+// ---------- Day 12 helpers ----------
+const LOCKW=`<path d="M-6 -2V-7A6 6 0 0 1 6 -7V-2" style="fill:none;stroke:#fff;stroke-width:2.5"/><rect x="-9" y="-3" width="18" height="15" rx="3" fill="#fff"/>`;
+function cfgCard({x=0,y=0,w=240,kind='cm',name='inference-config',rows=[],rh=24,an='',v={},extra=''}={}){
+  const k=kind==='cm'?'teal':'db',h=46+rows.length*rh;
+  let g=`<rect width="${w}" height="${h}" rx="12" class="panel"/><path d="M12 0H${w-12}Q${w} 0 ${w} 12V34H0V12Q0 0 12 0Z" style="fill:var(--${k})"/>${kind==='sec'?`<g transform="translate(${w-20} 18) scale(.75)">${LOCKW}</g>`:''}<text x="14" y="22" class="f13 b wht">${kind==='cm'?'ConfigMap':'Secret'}: ${name}</text>`;
+  rows.forEach(([kk,vv],i)=>{g+=`<text x="14" y="${58+i*rh}" class="m f12"><tspan class="b">${kk}</tspan><tspan class="mut">: </tspan>${vv}</text>`});
+  g+=extra;if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const polaroid=(x,y,lines,{w=170,an='pop',d=0,o,label='photo at start'}={})=>{const h=40+lines.length*22+28;return G(`<rect width="${w}" height="${h}" rx="4" style="fill:#fff;stroke:var(--ink);stroke-width:2"/><rect x="10" y="10" width="${w-20}" height="${h-44}" rx="2" style="fill:#1F2449"/>${lines.map((l,i)=>`<text x="20" y="${36+i*22}" class="m f13 b" style="fill:#FFE38A">${l}</text>`).join('')}<text x="${w/2}" y="${h-12}" text-anchor="middle" class="f12" style="fill:#18203F">${label}</text>`,{x,y,an:an?(o!=null?'popout':an):'',d,o})};
+const liveWin=(x,y,w,h,title,o={})=>G(`<rect width="${w}" height="${h}" rx="10" class="panel"/><path d="M10 0H${w-10}Q${w} 0 ${w} 10V26H0V10Q0 0 10 0Z" class="codebg"/><circle cx="14" cy="13" r="4" class="badf"/><circle cx="28" cy="13" r="4" class="warnf"/><circle cx="42" cy="13" r="4" class="okf"/><text x="56" y="18" class="m f11 mut">${title}</text>`,{x,y,...o});
+const DISGUISE=`<circle cx="-15" cy="0" r="11" style="fill:var(--surface);fill-opacity:.2;stroke:var(--ink);stroke-width:3"/><circle cx="15" cy="0" r="11" style="fill:var(--surface);fill-opacity:.2;stroke:var(--ink);stroke-width:3"/><path d="M-4 0Q0 -4 4 0M-26 -2L-34 -6M26 -2L34 -6" style="fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round"/><path d="M-22 20Q-11 12 0 18Q11 12 22 20Q11 26 0 22Q-11 26 -22 20Z" class="inkf"/>`;
+const room=(x,y,w,h,name,o={})=>{const tw=Math.round((11+name.length)*8.1+30);return G(`<rect width="${w}" height="${h}" rx="16" class="nodebox"/><path d="M16 0H${tw}V30H0V16Q0 0 16 0Z" class="inkf"/><text x="14" y="20" class="f13 b inv">namespace: ${name}</text>`,{x,y,...o})};
+const BOLT=`<path d="M8 0L0 18H8L4 34L20 12H11L16 0Z" style="fill:var(--warn);stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round"/>`;
+const pillT=(x,y,t,{k='line',an='pop',d=0,o,c='f13'}={})=>{const w=Math.round(t.length*6.9+28);return G(`<rect width="${w}" height="32" rx="16" class="pill" style="stroke:var(--${k})"/><text x="14" y="21" class="${c}">${t}</text>`,{x,y,an:o!=null?'popout':an,d,o})};
+const valX=k=>14+(k.length+2)*7.2;
+// ---------- Day 13 helpers ----------
+function nodeCard({x=0,y=0,w=200,h=150,name='node',k='ink',an='',v={},extra=''}={}){
+  const head=k==='ink'?'class="inkf"':`style="fill:var(--${k})"`,tc=k==='ink'?'class="f13 b inv"':(k==='client'?'class="f13 b" style="fill:var(--on-client)"':'class="f13 b wht"');
+  let g=`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><path d="M14 0H${w-14}Q${w} 0 ${w} 14V30H0V14Q0 0 14 0Z" ${head}/><text x="14" y="21" ${tc}>${name}</text>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function signRaw(t){const w=Math.round(t.length*7.2+24);let st='';for(let i=4;i<w-12;i+=12)st+=`M${i} 12L${i+8} 0`;return `<rect width="${w}" height="44" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><path d="M6 1H${w-6}Q${w-1} 1 ${w-1} 6V12H1V6Q1 1 6 1Z" style="fill:var(--warn)"/><path d="${st}" style="stroke:var(--ink);stroke-width:2.5"/><text x="12" y="33" class="m f12 b">${t}</text>`}
+const sign=(x,y,t,{an='pop',d=0,o}={})=>G(signRaw(t),{x,y,an:o!=null?'popout':an,d,o});
+function badgeRaw(t,k='ok'){const w=Math.round(t.length*6.6+44);return `<rect width="${w}" height="34" rx="8" style="fill:var(--surface);stroke:var(--${k});stroke-width:2.5"/><rect width="14" height="34" rx="6" style="fill:var(--${k})"/><circle cx="7" cy="9" r="2.5" style="fill:var(--surface)"/><text x="24" y="22" class="m f11 b">${t}</text>`}
+const badge=(x,y,t,{k='ok',an='pop',d=0,o}={})=>G(badgeRaw(t,k),{x,y,an:o!=null?'popout':an,d,o});
+function pizza(cx,cy,r,frac,{d=0}={}){let wedge;
+  if(frac>=1)wedge=`<circle cx="${cx}" cy="${cy}" r="${r-4}" style="fill:var(--warn)"/><circle cx="${cx-12}" cy="${cy-10}" r="5" class="badf"/><circle cx="${cx+14}" cy="${cy-4}" r="5" class="badf"/><circle cx="${cx-2}" cy="${cy+14}" r="5" class="badf"/>`;
+  else{const a=-Math.PI/2+frac*2*Math.PI,x2=cx+(r-4)*Math.cos(a),y2=cy+(r-4)*Math.sin(a),lg=frac>.5?1:0;wedge=`<path d="M${cx} ${cy}L${cx} ${cy-r+4}A${r-4} ${r-4} 0 ${lg} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}Z" style="fill:var(--warn);stroke:var(--client-ink);stroke-width:2;stroke-linejoin:round"/>`}
+  return G(`<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:5 5"/>${wedge}${frac>=1?`<circle cx="${cx}" cy="${cy}" r="${r-2}" style="fill:none;stroke:var(--client-ink);stroke-width:4"/>`:''}`,{an:'pop',d});}
+const BALLOON=`<ellipse cx="0" cy="0" rx="24" ry="30" style="fill:var(--vol)"/><ellipse cx="-8" cy="-10" rx="6" ry="9" fill="#fff" fill-opacity=".35"/><path d="M-4 29L4 29L0 35Z" style="fill:var(--vol)"/><path d="M0 35Q8 48 0 60" style="fill:none;stroke:var(--ink-2);stroke-width:2"/>`;
+const FUNNEL=`<path d="M0 0H60L38 26V46L22 54V26Z" style="fill:var(--teal)"/>`;
+const MAG=`<circle cx="20" cy="20" r="15" style="fill:var(--surface);stroke:var(--ink);stroke-width:5"/><path d="M31 31L46 46" style="stroke:var(--ink);stroke-width:7;stroke-linecap:round"/>`;
+const TARGET=`<circle r="16" style="fill:none;stroke:var(--web);stroke-width:4"/><circle r="8" style="fill:none;stroke:var(--web);stroke-width:4"/><circle r="3" style="fill:var(--web)"/>`;
+const miniPod=(x,y,k='web')=>`<g transform="translate(${x} ${y})"><rect width="32" height="24" rx="8" style="fill:var(--${k})"/><circle cx="11" cy="12" r="3" fill="#fff"/><circle cx="21" cy="12" r="3" fill="#fff"/></g>`;
+// ---------- Day 14 helpers ----------
+const ptick=(x,y,ok,{d=0,r=8}={})=>`<circle cx="${x}" cy="${y}" r="${r}" class="pop" style="fill:var(--${ok?'ok':'bad'});--d:${d}s"/>`;
+const CLOCK=`<circle r="10" class="warnf"/><path d="M0 -6V0L4 3" style="fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round"/>`;
+const ptag=(x,y,name,k,{d=0,an='pop'}={})=>G(`<rect width="${Math.round(name.length*8.2+24)}" height="26" rx="13" style="fill:var(--${k})"/><text x="12" y="18" class="f13 b wht">${name}</text>`,{x,y,an,d});
+const spill=(x,y,txt,k='ok',{d=0,o,an}={})=>{const w=Math.round(txt.length*7.6+30);return G(`<rect width="${w}" height="24" rx="12" class="pill" style="stroke:var(--${k})"/><circle cx="13" cy="12" r="4.5" style="fill:var(--${k})"/><text x="23" y="16.5" class="f13 b">${txt}</text>`,{x,y,an:an||(o!=null?'inout':'pop'),d,o})};
+const pbox=(x,y,w,h,k,t,q,d)=>G(`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:3"/><rect x="14" y="14" width="${Math.round(t.length*8.6+24)}" height="26" rx="13" style="fill:var(--${k})"/><text x="26" y="32" class="f14 b wht">${t}</text><text x="16" y="66" class="f14">${q}</text>`,{x,y,an:'pop',d});
+// ---------- Day 15 helpers ----------
+const crowd=(x,y,n,cols,{first=0,d0=.6,d1=1.8,gap=16,k='ink-2'}={})=>{let s='';for(let i=0;i<n;i++){const cx=x+(i%cols)*gap,cy=y+Math.floor(i/cols)*gap,d=i<first?d0:d1+(i-first)*.012;s+=`<circle cx="${cx}" cy="${cy}" r="5.5" class="pop" style="fill:var(--${k});--d:${d.toFixed(2)}s"/>`}return s};
+const meterCard=(x,y,w,h,title,val,frac,k,cap,{d=0,extra=''}={})=>G(`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><text x="16" y="30" class="f13 b mut">${title}</text>${val?`<text x="16" y="84" class="f30 b" style="fill:var(--${k})">${val}</text>`:''}<rect x="16" y="108" width="${w-32}" height="14" rx="7" style="fill:var(--line)"/><rect x="16" y="108" width="${Math.round((w-32)*frac)}" height="14" rx="7" class="grow-x" style="fill:var(--${k});--d:${d+.3}s"/><text x="16" y="150" class="f12">${cap}</text>${extra}`,{x,y,an:'pop',d});
+// ---------- Day 16 helpers ----------
+function house({x=0,y=0,w=150,h=140,name='inference-dev',k='teal',an='',v={},extra='',solar=false}={}){
+  const rh=Math.round(h*.38),bh=h-rh;
+  let g=`<path d="M${w/2} 0L${w} ${rh}H0Z" style="fill:var(--${k})"/>${solar?`<path d="M${w*.56} ${rh*.32}L${w*.86} ${rh*.82}L${w*.74} ${rh*.82}L${w*.48} ${rh*.42}Z" class="inkf" opacity=".75"/>`:''}<rect x="${w*.08}" y="${rh}" width="${w*.84}" height="${bh-24}" style="fill:var(--surface);stroke:var(--ink);stroke-width:2.5"/><rect x="${w/2-12}" y="${h-24-34}" width="24" height="34" rx="3" style="fill:var(--${k});fill-opacity:.6"/><rect x="${w*.18}" y="${rh+14}" width="22" height="18" rx="3" style="fill:var(--note)"/><rect x="${w*.82-22}" y="${rh+14}" width="22" height="18" rx="3" style="fill:var(--note)"/><rect y="${h-22}" width="${w}" height="22" rx="6" class="inkf"/><text x="${w/2}" y="${h-7}" text-anchor="middle" class="m f11 b inv">${name}</text>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function blueprint({x=0,y=0,w=160,h=110,title='inference-chart',lines=[],an='',v={}}={}){
+  let grid='';for(let i=12;i<w;i+=16)grid+=`M${i} 0V${h}`;for(let j=12;j<h;j+=16)grid+=`M0 ${j}H${w}`;
+  let g=`<rect width="${w}" height="${h}" rx="8" style="fill:var(--web)"/><path d="${grid}" style="stroke:#fff;stroke-opacity:.14;stroke-width:1"/><path d="M${w-50} ${h-12}V${h-34}L${w-32} ${h-50}L${w-14} ${h-34}V${h-12}Z" style="fill:none;stroke:#fff;stroke-width:2;stroke-opacity:.75"/><text x="12" y="22" class="m f12 b wht">${title}</text>${lines.map((l,i)=>`<text x="12" y="${42+i*17}" class="m f11 wht">${l}</text>`).join('')}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function gears({x=0,y=0,w=150,h=120,label='helm render',an='',v={},d=0}={}){
+  const gear=(cx,cy,r,dd)=>{let t='';for(let i=0;i<8;i++)t+=`<rect x="${(cx-3.5).toFixed(1)}" y="${(cy-r-6).toFixed(1)}" width="7" height="10" rx="2" transform="rotate(${i*45} ${cx} ${cy})"/>`;return `<g class="spin" style="--d:${dd}s"><g style="fill:var(--ink-2)">${t}<circle cx="${cx}" cy="${cy}" r="${r}"/></g><circle cx="${cx}" cy="${cy}" r="${(r*.4).toFixed(1)}" style="fill:var(--surface)"/></g>`};
+  let g=`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--db);stroke-width:3"/>${gear(w*.36,h*.42,18,d)}${gear(w*.66,h*.58,13,d)}<text x="${w/2}" y="${h-12}" text-anchor="middle" class="m f12 b dbc">${label}</text>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function docPaper({x=0,y=0,w=130,h=150,title='',lines=[],an='',v={},extra=''}={}){
+  let g=`<path d="M0 8Q0 0 8 0H${w-22}L${w} 22V${h-8}Q${w} ${h} ${w-8} ${h}H8Q0 ${h} 0 ${h-8}Z" class="paper"/><path d="M${w-22} 1V22H${w-1}" class="paperfold"/>${title?`<text x="12" y="22" class="m f11 b">${title}</text>`:''}${lines.map((l,i)=>`<text x="12" y="${46+i*18}" class="m f11">${l}</text>`).join('')}${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const PARCEL=w=>`<rect width="${w}" height="80" rx="6" style="fill:var(--warn);fill-opacity:.35;stroke:var(--ink);stroke-width:2.5"/><rect x="${w/2-9}" width="18" height="80" style="fill:var(--warn)"/><path d="M0 22H${w}" style="stroke:var(--ink);stroke-width:2"/>`;
+const bx2=(x,y,w,h,a,b,k,d)=>G(`<rect width="${w}" height="${h}" rx="12" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><text x="${w/2}" y="${b?h/2-3:h/2+5}" text-anchor="middle" class="f14 b">${a}</text>${b?`<text x="${w/2}" y="${h/2+15}" text-anchor="middle" class="f11 mut">${b}</text>`:''}`,{x,y,an:'pop',d});
+// ---------- Day 17 helpers ----------
+function idCard({x=0,y=0,w=150,h=80,name='model-sa',sub='ServiceAccount',k='teal',an='',v={}}={}){
+  const m=h/2+10;
+  let g=`<rect x="${w/2-14}" y="-10" width="28" height="16" rx="5" class="inkf"/><rect width="${w}" height="${h}" rx="10" style="fill:var(--surface);stroke:var(--${k});stroke-width:3"/><path d="M0 10Q0 0 10 0H${w-10}Q${w} 0 ${w} 10V18H0Z" style="fill:var(--${k})"/><circle cx="26" cy="${m}" r="14" style="fill:var(--${k});fill-opacity:.22"/><circle cx="26" cy="${m-4}" r="5" style="fill:var(--${k})"/><path d="M17 ${m+11}Q26 ${m+1} 35 ${m+11}Z" style="fill:var(--${k})"/><text x="48" y="${m-1}" class="m f12 b">${name}</text><text x="48" y="${m+15}" class="f11 mut">${sub}</text>`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+function rdoor(x,y,label,{k='web',d=0,open=null,deny=null,w=64,h=96}={}){
+  let s=G(`<rect width="${w}" height="${h}" rx="4" style="fill:var(--line);stroke:var(--ink);stroke-width:2.5"/><rect x="6" y="6" width="${w-12}" height="${h-6}" rx="3" style="fill:var(--${k});fill-opacity:.55"/><circle cx="${w-14}" cy="${h/2+6}" r="3.5" class="inkf"/>${label?`<text x="${w/2}" y="${h+18}" text-anchor="middle" class="f12 b">${label}</text>`:''}`,{x,y,an:'pop',d});
+  s+=`<circle cx="${x+w/2}" cy="${y-10}" r="6" class="${open!=null?'inout':'pop'}" style="fill:var(--bad);--d:${d}s${open!=null?`;--o:${open}s`:''}"/>`;
+  if(open!=null)s+=G(`<rect x="6" y="6" width="${w-12}" height="${h-6}" rx="3" class="inkf" opacity=".85"/><path d="M6 6L${Math.round(w*.32)} 14V${h-4}L6 ${h}Z" style="fill:var(--${k})"/><circle cx="${w/2}" cy="-10" r="6" style="fill:var(--ok)"/>`,{x,y,an:'fade',d:open});
+  if(deny!=null)s+=icon('no',x+w/2,y+h/2,{r:13,d:deny});
+  return s;
+}
+const keyI=(x,y,{s=1,d=0,o,an='pop',k='warn'}={})=>G(`<g transform="scale(${s})"><circle cx="12" cy="15" r="10" style="fill:none;stroke:var(--${k});stroke-width:6"/><rect x="21" y="12" width="40" height="7" rx="3" style="fill:var(--${k})"/><rect x="47" y="18" width="6" height="9" rx="2" style="fill:var(--${k})"/><rect x="55" y="18" width="6" height="12" rx="2" style="fill:var(--${k})"/></g>`,{x,y,an:o!=null?'inout':an,d,o});
+const bindBand=(x,y,w,h,a,b,{d=0,k='vol'}={})=>G(`<rect width="${w}" height="${h}" rx="${h/2}" style="fill:var(--${k});fill-opacity:.18;stroke:var(--${k});stroke-width:3"/><g transform="translate(14 ${h/2-8})" style="fill:none;stroke:var(--${k});stroke-width:3"><rect width="16" height="10" rx="5"/><rect x="10" y="6" width="16" height="10" rx="5"/></g><text x="${w/2+14}" y="${b?h/2-2:h/2+5}" text-anchor="middle" class="f13 b">${a}</text>${b?`<text x="${w/2+14}" y="${h/2+14}" text-anchor="middle" class="f11 mut">${b}</text>`:''}`,{x,y,an:'pop',d});
+const mchip=(x,y,t,k,{d=0,o}={})=>{const w=Math.round(t.length*7.2+20);return G(`<rect width="${w}" height="24" rx="12" style="fill:var(--${k});fill-opacity:.18;stroke:var(--${k});stroke-width:2"/><text x="${w/2}" y="17" text-anchor="middle" class="m f12 b">${t}</text>`,{x,y,an:o!=null?'inout':'pop',d,o})};
+const hlr=(x,y,w,h,k,d)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" class="fade" style="fill:var(--${k});fill-opacity:.22;stroke:var(--${k});stroke-width:1.5;--d:${d}s"/>`;
+// ---------- Day 18 helpers ----------
+function alarmClock(x,y,{s=1,an='pop',d=0,ring=null,k='warn'}={}){
+  const face=`<circle cx="9" cy="10" r="8" style="fill:var(--${k})"/><circle cx="51" cy="10" r="8" style="fill:var(--${k})"/><path d="M14 58L8 66M46 58L52 66" style="stroke:var(--ink);stroke-width:4;stroke-linecap:round"/><circle cx="30" cy="36" r="26" style="fill:var(--surface);stroke:var(--ink);stroke-width:4"/><path d="M30 20V36L41 42" style="fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round"/><circle cx="30" cy="36" r="3" class="inkf"/>`;
+  const inner=ring!=null?`<g class="ringy" style="--d:${ring}s">${face}</g>`:face;
+  return G(`<g transform="scale(${s})">${inner}</g>`,{x,y,an,d});
+}
+function clipb({x=0,y=0,w=90,h=100,title='Job',k='db',an='pop',v={},extra=''}={}){
+  let g=`<rect width="${w}" height="${h}" rx="8" style="fill:var(--surface);stroke:var(--${k});stroke-width:3"/><rect x="${w/2-18}" y="-8" width="36" height="16" rx="5" style="fill:var(--${k})"/><text x="${w/2}" y="30" text-anchor="middle" class="f13 b">${title}</text><path d="M14 46H${w-14}M14 62H${w-14}M14 78H${w-30}" style="stroke:var(--line);stroke-width:4;stroke-linecap:round"/>${extra}`;
+  if(an)g=`<g class="${an}" ${S(v)}>${g}</g>`;
+  return `<g transform="translate(${x} ${y})">${g}</g>`;
+}
+const gbar=(x,y,w,h,k,d,label='',{dur=.8,lc='wht',op=1}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="grow-x" style="fill:var(--${k});fill-opacity:${op};--d:${d}s;--dur:${dur}s"/>`+(label?T(x+8,y+h/2+4.5,label,{c:`f12 b ${lc}`,d:d+dur*.6}):'');
+const vline=(x,y1,y2,k,d,dash=true)=>`<path d="M${x} ${y1}V${y2}" class="fade" style="stroke:var(--${k});stroke-width:2.5;${dash?'stroke-dasharray:6 5;':''}--d:${d}s"/>`;
+// ---------- Day 19 helpers ----------
+const evCard=(x,y,w,h,lines,{d=0,k='warn',an='pop',rot=0}={})=>G(`<g transform="rotate(${rot} ${w/2} ${h/2})"><rect width="${w}" height="${h}" rx="6" style="fill:var(--note);stroke:var(--ink);stroke-width:1.5"/><circle cx="${w/2}" cy="8" r="6" style="fill:var(--${k});stroke:var(--ink);stroke-width:1.5"/>${lines.map(([t,c],i)=>`<text x="14" y="${34+i*20}" class="${c||'f12'} lbltxt">${t}</text>`).join('')}</g>`,{x,y,an,d});
+const chip=(x,y,w,t,k,{d=0,o,mono=false,h=30}={})=>G(`<rect width="${w}" height="${h}" rx="${h/2}" style="fill:var(--${k});fill-opacity:.16;stroke:var(--${k});stroke-width:2"/><text x="${w/2}" y="${h/2+4.5}" text-anchor="middle" class="${mono?'m ':''}f12 b">${t}</text>`,{x,y,an:o!=null?'inout':'pop',d,o});
+const stepsChain=(items,y,{x0=20,gap=14,d0=0,step=.4,h=34}={})=>{let s='',x=x0;items.forEach(([t,w,k],i)=>{s+=chip(x,y,w,t,k,{d:d0+i*step,h});if(i<items.length-1)s+=arrow({x1:x+w+2,y1:y+h/2,x2:x+w+gap-2,y2:y+h/2},{d:d0+i*step+.2,dur:.15,c:'var(--ink-2)',w:2});x+=w+gap});return s};
+// ---------- Day 21 helpers ----------
+const cgrid=(x,y,cols,rows,cell,gap,k,{d0=0,step=.01,op=1,an='pop',rnd=false}={})=>{let s='';for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const i=r*cols+c,d=d0+(rnd?((i*37)%97)/97*step*cols*rows:i*step);s+=`<rect x="${x+c*(cell+gap)}" y="${y+r*(cell+gap)}" width="${cell}" height="${cell}" rx="${Math.max(2,cell/5)}" class="${an}" style="fill:var(--${k});fill-opacity:${op};--d:${d.toFixed(2)}s"/>`}return s};
+const progRing=(cx,cy,r,frac,k,d,{w=12}={})=>{const a=-Math.PI/2+frac*2*Math.PI,x=cx+r*Math.cos(a),y=cy+r*Math.sin(a),big=frac>.5?1:0;return `<circle cx="${cx}" cy="${cy}" r="${r}" class="fade" style="fill:none;stroke:var(--line);stroke-width:${w};--d:${d}s"/><path d="M${cx} ${cy-r}A${r} ${r} 0 ${big} 1 ${x.toFixed(1)} ${y.toFixed(1)}" pathLength="1" class="aline draw" style="stroke:var(--${k});stroke-width:${w};stroke-linecap:round;--d:${d}s;--dur:1.2s"/>`};
+const hbar=(x,y,w,h,k,d,{dur=.8,op=1,label='',lc='wht'}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" class="grow-x" style="fill:var(--${k});fill-opacity:${op};--d:${d}s;--dur:${dur}s"/>`+(label?T(x+8,y+h/2+4.5,label,{c:`f12 b ${lc}`,d:d+dur*.6}):'');
+const vbar=(x,base,w,h,k,d,{op=1}={})=>`<rect x="${x}" y="${base-h}" width="${w}" height="${h}" rx="3" class="up" style="fill:var(--${k});fill-opacity:${op};--d:${d}s"/>`;
+const zbox=(x,y,w,h,a,b,{k='ink',d=0,inv=false,an='pop',o}={})=>G(inv?`<rect width="${w}" height="${h}" rx="10" class="inkf"/><text x="${w/2}" y="${b?h/2-2:h/2+5}" text-anchor="middle" class="f13 b inv">${a}</text>${b?`<text x="${w/2}" y="${h/2+15}" text-anchor="middle" class="m f11 inv" opacity=".8">${b}</text>`:''}`:`<rect width="${w}" height="${h}" rx="10" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><text x="${w/2}" y="${b?h/2-2:h/2+5}" text-anchor="middle" class="f13 b">${a}</text>${b?`<text x="${w/2}" y="${h/2+15}" text-anchor="middle" class="m f11 mut">${b}</text>`:''}`,{x,y,an:o!=null?'inout':an,d,o});
+// ---------- Day 22 helpers ----------
+const STK=[['Application','Python / C++ / model serving','ink'],['Framework','PyTorch / TensorFlow','vol'],['CUDA runtime + libraries','libcudart.so · cuBLAS · cuDNN · NCCL','teal'],['CUDA Driver API','libcuda.so','db'],['NVIDIA host driver','user-space + kernel modules','web'],['Physical GPU','','ok']];
+const stackL=(x,y,w,L,{h=44,gap=10,d0=0,step=.2,rev=false,an='pop'}={})=>L.map(([n,sub,k],i)=>{const yy=y+i*(h+gap),d=d0+(rev?(L.length-1-i):i)*step;return G(`<rect width="${w}" height="${h}" rx="10" style="fill:var(--${k})"/><text x="16" y="${sub?h/2-2:h/2+5}" class="f14 b wht">${n}</text>${sub?`<text x="16" y="${h/2+15}" class="m f11 wht" opacity=".88">${sub}</text>`:''}`,{x,y:yy,an,d})}).join('');
+const vtag=(x,y,w,h,k,d,inner)=>G(`<path d="M24 0H${w-8}Q${w} 0 ${w} 8V${h-8}Q${w} ${h} ${w-8} ${h}H24L0 ${h/2}Z" style="fill:var(--surface);stroke:var(--${k});stroke-width:3;stroke-linejoin:round"/><circle cx="22" cy="${h/2}" r="6" style="fill:var(--paper);stroke:var(--${k});stroke-width:2.5"/>${inner}`,{x,y,an:'pop',d});
+// ---------- Day 23 helpers ----------
+const halfGauge=(cx,cy,r,frac,k,d,{w=12}={})=>{const a=Math.PI+Math.max(.001,Math.min(1,frac))*Math.PI,x=cx+r*Math.cos(a),y=cy+r*Math.sin(a);return `<path d="M${cx-r} ${cy}A${r} ${r} 0 0 1 ${cx+r} ${cy}" class="fade" style="fill:none;stroke:var(--line);stroke-width:${w};stroke-linecap:round;--d:${d}s"/><path d="M${cx-r} ${cy}A${r} ${r} 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" pathLength="1" class="aline draw" style="stroke:var(--${k});stroke-width:${w};stroke-linecap:round;--d:${d}s;--dur:1.2s"/>`};
+const thermo=(x,y,frac,k,d)=>G(`<rect x="8" y="0" width="16" height="80" rx="8" style="fill:var(--surface);stroke:var(--ink);stroke-width:2.5"/><circle cx="16" cy="92" r="14" style="fill:var(--${k});stroke:var(--ink);stroke-width:2.5"/>`,{x,y,an:'pop',d})+`<rect x="${x+12}" y="${y+80-70*frac}" width="8" height="${70*frac+12}" rx="4" class="up" style="fill:var(--${k});--d:${d+.3}s"/>`;
+const lineP=(pts,k,d,{w=3.5,dash=false,dur=2}={})=>`<path d="M${pts.map(p=>p.join(' ')).join('L')}" pathLength="1" class="aline draw" style="stroke:var(--${k});stroke-width:${w};${dash?'stroke-dasharray:1 1;':''}--d:${d}s;--dur:${dur}s"/>`;
+// ---------- Day 24 helpers ----------
+const vramBar=(x,y,w,h,segs,{d0=0,step=.3,total=null,lab=true}={})=>{const tot=total||segs.reduce((a,s)=>a+s[0],0);let cx=x,s='';segs.forEach(([v,k,l,hat],i)=>{const sw=Math.round(v/tot*w),d=d0+i*step;s+=`<rect x="${cx}" y="${y}" width="${Math.max(sw,1)}" height="${h}" rx="3" class="grow-x" style="fill:var(--${k});fill-opacity:${hat?.25:1};${hat?`stroke:var(--${k});stroke-width:2;stroke-dasharray:5 4;`:''}--d:${d}s;--dur:.5s"/>`;if(lab&&l&&sw>l.length*6.6+12)s+=T(cx+sw/2,y+h/2+4,l,{c:`f11 b ${hat||k==='line'?'':'wht'}`,a:'middle',d:d+.3});cx+=sw});return s};
+const brk=(x1,x2,y,label,k,d,{up=false,c='f12 b'}={})=>{const t=up?-8:8;return `<path d="M${x1} ${y}V${y+t}H${x2}V${y}" class="fade" style="fill:none;stroke:var(--${k});stroke-width:2.5;--d:${d}s"/>`+T((x1+x2)/2,y+(up?-14:24),label,{c:`${c}`,a:'middle',d})};
+const lot=(x,y,slots,{w=40,h=56,gap=6,d0=0,step=.08}={})=>slots.split('').map((ch,i)=>{const sx=x+i*(w+gap),d=d0+i*step;let g=`<rect x="${sx}" y="${y}" width="${w}" height="${h}" rx="5" class="fade" style="fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:4 3;--d:${d0}s"/>`;if(ch==='L')g+=G(`<rect x="4" y="8" width="${w-8}" height="${h-16}" rx="8" style="fill:var(--teal)"/><rect x="9" y="14" width="${w-18}" height="10" rx="3" style="fill:#fff;opacity:.55"/>`,{x:sx,y,an:'drop',d});if(ch==='C')g+=G(`<path d="M${w/2} 12L${w/2+10} ${h-12}H${w/2-10}Z" style="fill:var(--db)"/><rect x="${w/2-13}" y="${h-14}" width="26" height="5" rx="2" style="fill:var(--db)"/>`,{x:sx,y,an:'pop',d});if(ch==='X')g+=G(`<rect x="4" y="8" width="${w-8}" height="${h-16}" rx="6" style="fill:var(--ink-2)"/>`,{x:sx,y,an:'pop',d});return g}).join('');
+// ---------- Day 25 helpers ----------
+const laneL=(x,y,t,d,{w=680,c='f12 b'}={})=>T(x,y+18,t,{c,d})+`<path d="M${x+60} ${y+28}H${x+60+w}" class="fade" style="stroke:var(--line);stroke-width:1.5;--d:${d}s"/>`;
+const blk=(x,y,w,k,d,label='',{h=28,op=1,dash=false,lc='wht',dur=.4}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" class="grow-x" style="fill:var(--${k});fill-opacity:${op};${dash?`stroke:var(--${k});stroke-width:2;stroke-dasharray:5 4;`:''}--d:${d}s;--dur:${dur}s"/>`+(label?T(x+w/2,y+h/2+4.5,label,{c:`f11 b ${lc}`,a:'middle',d:d+dur*.7}):'');
+const tkt=(x,y,t,k,d,{an='drop'}={})=>G(`<path d="M0 0H44V46L38 52L32 46L26 52L20 46L14 52L8 46L2 52L0 50Z" style="fill:var(--surface);stroke:var(--${k});stroke-width:2.5"/><text x="22" y="30" text-anchor="middle" class="m f15 b" style="fill:var(--${k})">${t}</text>`,{x,y,an,d});
+// ---------- Day 26 helpers ----------
+const lockI=(x,y,{d=0,k='bad',s=1,an='pop',o}={})=>G(`<g transform="scale(${s})"><path d="M6 14V9A8 8 0 0 1 22 9V14" style="fill:none;stroke:var(--${k});stroke-width:3.5"/><rect x="1" y="14" width="26" height="20" rx="4" style="fill:var(--${k})"/><circle cx="14" cy="23" r="3" style="fill:#fff"/></g>`,{x,y,an:o!=null?'inout':an,d,o});
+const gpuChip=(x,y,w,h,label,{d=0,k='ok',an='pop'}={})=>G(`<rect width="${w}" height="${h}" rx="8" style="fill:var(--${k})"/><rect x="8" y="8" width="${w-16}" height="${h-16}" rx="4" style="fill:none;stroke:#fff;stroke-width:1.5;opacity:.6"/>`+[0,1,2,3].map(i=>`<path d="M${10+i*(w-20)/3} ${h}V${h+5}M${10+i*(w-20)/3} -5V0" style="stroke:var(--${k});stroke-width:2"/>`).join('')+`<text x="${w/2}" y="${h/2+5}" text-anchor="middle" class="f12 b wht">${label}</text>`,{x,y,an,d});
+const nbox=(x,y,w,h,lines,k,d,{an='pop',fill=.12,first='f13 b',rest='f12',lh=19,top=26}={})=>G(`<rect width="${w}" height="${h}" rx="12" style="fill:var(--${k});fill-opacity:${fill};stroke:var(--${k});stroke-width:2"/>`+lines.map((l,i)=>`<text x="14" y="${top+i*lh}" class="${i===0?first:rest}">${l}</text>`).join(''),{x,y,an,d});
+// ---------- shared day-local helpers ----------
+const loopPk=(x1,y1,x2,y2,{d=0,dur=1.2,c='var(--web)',r=6}={})=>`<circle cx="${x1}" cy="${y1}" r="${r}" class="travel" style="fill:${c};--d:${d}s;--dur:${dur}s;--tx:${x2-x1}px;--ty:${y2-y1}px;--n:infinite"/>`;
+const pnl=(x,y,w,h,title,{k,d=0,an='fade',sub}={})=>G(`<rect width="${w}" height="${h}" rx="16" class="panel"${k?` style="stroke:var(--${k});stroke-width:2.5"`:''}/>${title?`<text x="18" y="30" class="f13 b">${title}</text>`:''}${sub?`<text x="18" y="48" class="f11 mut">${sub}</text>`:''}`,{x,y,an,d});
+const TC=(x,y,t,k,{c='',a,d=0}={})=>`<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''} class="${c} fade" style="fill:var(--${k});--d:${d}s">${t}</text>`;
+const solid=(x,y,w,h,k,a,b,d,{an='pop',fs='f14'}={})=>G(`<rect width="${w}" height="${h}" rx="12" style="fill:var(--${k})"/><text x="14" y="${b?26:h/2+5}" class="${fs} b wht">${a}</text>${b?`<text x="14" y="${h-14}" class="f12 wht">${b}</text>`:''}`,{x,y,an,d});
+const lines=(x,y,L,{lh=20,d=0,c='f12',step=0,a}={})=>L.map((t,i)=>T(x,y+i*lh,t,{c:Array.isArray(c)?c[i]:c,d:d+i*step,a})).join('');
+const tint=(x,y,w,h,k,d,inner,{an='pop',op=.1,sw=2.5}={})=>G(`<rect width="${w}" height="${h}" rx="12" style="fill:var(--${k});fill-opacity:${op};stroke:var(--${k});stroke-width:${sw}"/>${inner}`,{x,y,an,d});
+const code=(x,y,w,t,d,{h=32,fs='f12',an='up'}={})=>G(`<rect width="${w}" height="${h}" rx="8" class="codebg"/><text x="12" y="${h/2+5}" class="m ${fs} b">${t}</text>`,{x,y,an,d});
+const bar=(x,y,w,h,k,d,{op=1,rx=5}={})=>`<rect x="${(+x).toFixed(1)}" y="${y}" width="${Math.max(2,w).toFixed(1)}" height="${h}" rx="${rx}" class="grow-x" style="fill:var(--${k});fill-opacity:${op};--d:${d}s"/>`;
+const ink=(x,y,w,h,L,d,{fs='f15',lh=26,top=36}={})=>G(`<rect width="${w}" height="${h}" rx="16" class="inkf"/>${L.map((t,i)=>`<text x="24" y="${top+i*lh}" class="${i?'f13':fs+' b'} inv">${t}</text>`).join('')}`,{x,y,an:'up',d});
+
+// ---------- Day 73 cloud compute visuals 0-14 ----------
+const kpi=(x,y,w,h,v,k,a,b,d,{fs}={})=>G(`<rect width="${w}" height="${h}" rx="14" style="fill:var(--${k});fill-opacity:.1;stroke:var(--${k});stroke-width:2.5"/><text x="${w/2}" y="${h*.46}" text-anchor="middle" class="m ${fs||'f30'} b" style="fill:var(--${k})">${v}</text><text x="${w/2}" y="${h*.72}" text-anchor="middle" class="f12 b">${a}</text>${b?`<text x="${w/2}" y="${h*.72+18}" text-anchor="middle" class="f11">${b}</text>`:''}`,{x,y,an:'pop',d});
+const dsh=(x1,y1,x2,y2,k,d,{w=2.5}={})=>`<path d="M${x1} ${y1}L${x2} ${y2}" class="fade" style="stroke:var(--${k});stroke-width:${w};stroke-dasharray:6 5;--d:${d}s"/>`;
+const gsq=(x,y,k,d,{w=34,h=24,t='GPU',an='pop'}={})=>G(`<rect width="${w}" height="${h}" rx="5" style="fill:var(--${k})"/><text x="${w/2}" y="${h/2+4}" text-anchor="middle" class="m f10 b wht">${t}</text>`,{x,y,an,d});
+const xMark=(x,y,d,{r=14,k='bad'}={})=>G(`<path d="M${-r} ${-r}L${r} ${r}M${r} ${-r}L${-r} ${r}" style="stroke:var(--${k});stroke-width:5;stroke-linecap:round"/>`,{x,y,an:'stamp',d});
+const cloudI=(x,y,k,d,{s=1,op=.15,inner=''}={})=>G(`<g transform="scale(${s})"><path d="M16 50H74A17 17 0 0 0 72 16A24 24 0 0 0 28 14A18 18 0 0 0 16 50Z" style="fill:var(--${k});fill-opacity:${op};stroke:var(--${k});stroke-width:2.5"/>${inner}</g>`,{x,y,an:'pop',d});
+const ovl=(x,y,w,h,d,{k='bad',op=.16,rx=10,o}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" class="${o!=null?'inout':'fade'}" style="fill:var(--${k});fill-opacity:${op};stroke:var(--${k});stroke-width:2.5;--d:${d}s${o!=null?`;--o:${o}s`:''}"/>`;
+const dimR=(x,y,w,h,d,{rx=8}={})=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" class="fade" style="fill:var(--surface);fill-opacity:.72;--d:${d}s"/>`;
+const darkBox=(x,y,w,h,t,d,{fs='f13',sub}={})=>G(`<rect width="${w}" height="${h}" rx="10" class="inkf"/><text x="${w/2}" y="${sub?h/2-3:h/2+5}" text-anchor="middle" class="${fs} b inv">${t}</text>${sub?`<text x="${w/2}" y="${h/2+14}" text-anchor="middle" class="f11 inv" opacity=".8">${sub}</text>`:''}`,{x,y,an:'pop',d});
+const sw=(x,y,k,t,d,{dash=false}={})=>`<path d="M${x} ${y}H${x+22}" class="fade" style="stroke:var(--${k});stroke-width:4;${dash?'stroke-dasharray:5 4;':''}--d:${d}s"/>`+T(x+28,y+4,t,{c:'f11',d});
+const card=(x,y,w,h,k,title,sub,L,d,{an='up',fs='f11',lh=16,top=82}={})=>G(`<rect width="${w}" height="${h}" rx="14" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><path d="M0 14A14 14 0 0 1 14 0H${w-14}A14 14 0 0 1 ${w} 14V56H0Z" style="fill:var(--${k})"/><text x="14" y="25" class="f13 b wht">${title}</text>${sub?`<text x="14" y="44" class="m f10 wht">${sub}</text>`:''}`+L.map((l,j)=>{const b=l.startsWith('!');return `<text x="14" y="${top+j*lh}" class="${fs}${b?' b':''}">${b?l.slice(1):l}</text>`}).join(''),{x,y,an,d});
+const bucket=(x,y,lv,k,d,{o}={})=>`<rect x="${x+8}" y="${y+60-lv*52}" width="44" height="${lv*52}" rx="3" class="${o!=null?'inout':'fade'}" style="fill:var(--${k});fill-opacity:.7;--d:${d}s${o!=null?`;--o:${o}s`:''}"/>`;
+
+function V0(){
+  const S=[['client','Client workload','HTTP inference request'],['web','Cloud VM','CPU · RAM · disk · network'],['teal','App readiness','model loaded, checks pass'],['ok','Reliable inference','latency · availability · cost']];
+  let s='';S.forEach(([k,a,b],i)=>{const x=16+i*196,d=.2+i*.3;s+=G(`<rect width="176" height="70" rx="12" style="fill:var(--${k});fill-opacity:.14;stroke:var(--${k});stroke-width:2.5"/><text x="14" y="28" class="f14 b">${a}</text><text x="14" y="50" class="f11">${b}</text>`,{x,y:16,an:'pop',d});if(i<3)s+=arrow({x1:x+178,y1:51,x2:x+194,y2:51},{d:d+.2,dur:.1,c:'var(--ink-2)'})});
+  s+=G(`<rect width="500" height="356" rx="16" style="fill:var(--web);fill-opacity:.05;stroke:var(--web);stroke-width:2.5;stroke-dasharray:8 6"/><text x="16" y="26" class="f14 b">cloud VM</text>`,{x:16,y:116,an:'fade',d:1.3});
+  s+=term(36,158,224,134,[['$ ssh ec2-user@VM','b',1.6],['Last login: …','mut',1.8],['[ec2-user@vm ~]$ _','b',2.0],['connected ✓','okc',2.2]],{fs:11,lh:24,top:30,d:1.5});
+  s+=pod({x:316,y:166,w:120,h:76,k:'bad',mood:'sad',an:'pop',v:{d:2.6}})+T(376,262,'model server',{c:'f12 b',a:'middle',d:2.6});
+  s+=G(`<rect width="170" height="32" rx="8" style="fill:var(--bad)"/><text x="85" y="21" text-anchor="middle" class="m f12 b wht">HTTP 503 · not ready</text>`,{x:291,y:276,an:'stamp',d:3.0});
+  [['EC2 checks: ok','ok','yes'],['systemd: active','ok','yes'],['inference: failing','bad','no']].forEach(([t,k,ic],i)=>{const x=36+i*160,d=3.4+i*.3;s+=chip(x,340,148,t,k,{d})+icon(ic,x+136,330,{d:d+.2,r:9})});
+  s+=T(36,410,'Same machine, three different questions.',{c:'f13 b',d:4.4})+T(36,436,'Only the last one is what users care about.',{c:'f12',d:4.6});
+  s+=ink(530,116,254,356,['The puzzle','The machine answers','SSH. It can’t answer','one model request.','','Today: tell those','two facts apart and','find why they diverge.'],3.8,{fs:'f17',lh:28,top:44});
+  return svg(s,'Serving one inference request depends on a chain: a client workload sends an HTTP inference request to a cloud VM, with its CPU, RAM, disk and network; the application must be ready, with the model loaded and checks passing; and only then is inference reliable, meeting latency, availability and cost targets. The puzzle: a cloud VM answers SSH, and the terminal connects fine, but its model server returns HTTP 503, not ready. EC2 checks are ok and systemd says active, but inference is failing: same machine, three different questions, and only the last one is what users care about. Today: tell those facts apart and find why they diverge.');
+}
+
+function V1(){
+  let s=pnl(16,12,440,472,'One physical host, many virtual machines',{k:'web',d:.1});
+  s+=G(`<rect width="400" height="58" rx="10" class="inkf"/><text x="16" y="25" class="f13 b inv">Physical cloud host</text><text x="16" y="44" class="f11 inv">CPU cores · RAM · storage · networking</text>`,{x:36,y:398,an:'up',d:.3});
+  s+=G(`<rect width="400" height="40" rx="10" style="fill:var(--warn)"/><text x="16" y="26" class="f13 b wht">Hypervisor + isolation</text>`,{x:36,y:350,an:'up',d:.6});
+  [['Linux VM A','Container: inference API',['vCPU: often a hardware','thread, not a whole core']],['Linux VM B','Container: metrics service',['RAM must fit the weights;','GPU VRAM is separate']]].forEach(([t,c,n],i)=>{const x=36+i*208,d=.9+i*.3;
+    s+=G(`<rect width="192" height="276" rx="12" class="panel" style="stroke:var(--web);stroke-width:2.5"/><text x="14" y="24" class="f13 b">${t}</text><rect x="12" y="40" width="168" height="62" rx="8" style="fill:var(--teal)"/><text x="22" y="66" class="f11 b wht">${c.split(': ')[0]}:</text><text x="22" y="84" class="f11 wht">${c.split(': ')[1]}</text><rect x="12" y="112" width="168" height="62" rx="8" style="fill:var(--web)"/><text x="22" y="138" class="f11 b wht">Guest OS</text><text x="22" y="156" class="f11 wht">vCPU · RAM</text><text x="14" y="214" class="f11">${n[0]}</text><text x="14" y="230" class="f11">${n[1]}</text>`,{x,y:62,an:'up',d})});
+  s+=T(36,476,'Simplified: real platforms such as AWS Nitro differ in detail.',{c:'f11 mut',d:1.6});
+  s+=pnl(470,12,314,472,'VM, container, Pod',{k:'teal',d:1.9});
+  s+=G(`<rect width="274" height="212" rx="12" style="fill:var(--web);fill-opacity:.07;stroke:var(--web);stroke-width:2.5"/><text x="14" y="22" class="f12 b">EC2 VM = a Kubernetes worker node</text>`,{x:490,y:58,an:'fade',d:2.1});
+  s+=G(`<rect width="128" height="160" rx="10" style="fill:var(--teal);fill-opacity:.12;stroke:var(--teal);stroke-width:2"/><text x="12" y="20" class="f12 b">Pod</text><rect x="12" y="32" width="104" height="40" rx="6" style="fill:var(--ok)"/><text x="64" y="57" text-anchor="middle" class="f11 b wht">container</text><rect x="12" y="80" width="104" height="40" rx="6" style="fill:var(--ok)"/><text x="64" y="105" text-anchor="middle" class="f11 b wht">container</text><text x="12" y="146" class="f10 mut">share one network</text>`,{x:504,y:96,an:'pop',d:2.4});
+  s+=G(`<rect width="114" height="160" rx="10" style="fill:var(--teal);fill-opacity:.12;stroke:var(--teal);stroke-width:2"/><text x="12" y="20" class="f12 b">Pod</text><rect x="12" y="32" width="90" height="40" rx="6" style="fill:var(--ok)"/><text x="57" y="57" text-anchor="middle" class="f11 b wht">container</text>`,{x:640,y:96,an:'pop',d:2.6});
+  s+=lines(490,300,['VM: owns a guest OS.','Container: an isolated process','  sharing the host’s kernel.','Pod: containers that share a','  network and some resources.'],{lh:19,d:2.9,step:.12,c:['f12 b','f12 b','f12','f12 b','f12']});
+  s+=tint(490,404,274,64,'warn',3.6,`<text x="16" y="38" class="f13 b">A new Pod ≠ a new EC2 instance.</text>`);
+  return svg(s,'Compute virtualization. A physical cloud host supplies CPU cores, RAM, storage and networking; a hypervisor and isolation mechanisms split it into Linux VMs. Linux VM A has a guest OS with vCPU and RAM running a container for the inference API; Linux VM B runs a metrics service container. A vCPU is often a hardware thread, not a whole physical core; RAM must fit the model weights, and GPU VRAM is a separate budget. This is simplified: real platforms such as AWS Nitro differ in detail. VM, container, Pod: an EC2 VM can be a Kubernetes worker node holding Pods, and a Pod groups containers that share one network. A VM owns a guest OS; a container is an isolated process sharing the host’s kernel; a Pod is containers that share a network and some resources. A new Pod is not a new EC2 instance.');
+}
+
+function V2(){
+  let s='';
+  const ICN=[`<path d="M72 26V82M40 40H104" style="stroke:var(--web);stroke-width:3.5"/><path d="M28 64L40 40L52 64Z M92 64L104 40L116 64Z" style="fill:var(--web);fill-opacity:.35;stroke:var(--web);stroke-width:2.5"/><rect x="58" y="82" width="28" height="8" rx="3" style="fill:var(--web)"/>`,
+    `<rect x="44" y="30" width="56" height="56" rx="8" style="fill:var(--warn)"/><path d="M76 38L60 60H72L66 80L86 54H74Z" style="fill:#fff"/>`,
+    `<rect x="26" y="44" width="92" height="30" rx="4" style="fill:var(--db)"/>`+[0,1,2,3,4].map(j=>`<rect x="${34+j*16}" y="50" width="10" height="18" rx="2" style="fill:#fff;fill-opacity:.7"/>`).join('')+`<path d="M34 74V84M54 74V84M74 74V84M94 74V84M110 74V84" style="stroke:var(--db);stroke-width:3"/>`,
+    `<ellipse cx="72" cy="38" rx="34" ry="10" style="fill:var(--teal)"/><path d="M38 38V76A34 10 0 0 0 106 76V38" style="fill:var(--teal);fill-opacity:.5"/><path d="M14 52H30M8 64H28M16 76H32" style="stroke:var(--teal);stroke-width:3;stroke-linecap:round"/>`,
+    `<rect x="36" y="34" width="72" height="50" rx="6" style="fill:var(--ok)"/><text x="72" y="65" text-anchor="middle" class="m f13 b wht">GPU</text><path d="M48 34V26M64 34V26M80 34V26M96 34V26M48 84V92M64 84V92M80 84V92M96 84V92" style="stroke:var(--ok);stroke-width:3"/>`];
+  const C=[['web',['General','purpose'],['balanced API and','system services'],['FastAPI front end,','monitoring node']],
+    ['warn',['Compute','optimized'],['high, sustained','CPU demand'],['tokenization or image','preprocessing pins','the CPU']],
+    ['db',['Memory','optimized'],['a large working','set in RAM'],['CPU-hosted model,','big in-memory index']],
+    ['teal',['Storage','optimized'],['high IOPS, fast','local scratch'],['rebuildable dataset','transformation cache']],
+    ['ok',['Accelerated'],['specialized AI','processors'],['deep learning, large-','model inference,','training']]];
+  C.forEach(([k,t,F,E],i)=>{const x=16+i*156,d=.2+i*.3;s+=G(`<rect width="144" height="330" rx="16" class="panel" style="stroke:var(--${k});stroke-width:2.5"/>${ICN[i]}`+t.map((l,j)=>`<text x="14" y="${122+j*18}" class="f14 b">${l}</text>`).join('')+`<text x="14" y="168" class="f10 b mut">GOOD FIT</text>`+F.map((l,j)=>`<text x="14" y="${186+j*16}" class="f11">${l}</text>`).join('')+`<text x="14" y="236" class="f10 b mut">AI EXAMPLE</text>`+E.map((l,j)=>`<text x="14" y="${254+j*16}" class="f11">${l}</text>`).join(''),{x,y:12,an:'up',d})});
+  s+=ink(16,356,768,128,['Pick by bottleneck, SLO and total cost','Families differ in their ratios of CPU, RAM, local storage, network','and accelerators. Vendor names and exact specs vary.'],2.0,{fs:'f17',lh:26,top:40});
+  return svg(s,'Five broad instance families. General purpose: balanced API and system services, such as a FastAPI front end or a monitoring node. Compute optimized: high, sustained CPU demand, such as tokenization or image preprocessing that pins the CPU. Memory optimized: a large working set in RAM, such as a CPU-hosted model or a big in-memory index. Storage optimized: high IOPS and fast local scratch, such as a rebuildable dataset transformation cache. Accelerated: specialized AI processors for deep learning, large-model inference and training. Pick by bottleneck, SLO and total cost: families differ in their ratios of CPU, RAM, local storage, network and accelerators, and vendor names and exact specs vary.');
+}
+
+function V3(){
+  let s=pnl(16,12,440,300,'Monitoring snapshot (illustrative)',{k:'web',d:.1});
+  [['CPU',98,'bad'],['GPU',25,'teal'],['RAM',43,'db'],['Network',18,'web']].forEach(([t,v,k],i)=>{const y=62+i*46,d=.3+i*.25;s+=T(36,y+19,t,{c:'f14 b',d})+`<rect x="128" y="${y}" width="240" height="26" rx="6" class="fade" style="fill:var(--line);--d:${d}s"/>`+bar(128,y,240*v/100,26,k,d+.1)+T(378,y+19,`${v}%`,{c:'m f14 b',d:d+.6})});
+  s+=T(36,268,'request queue',{c:'f12 b',d:1.6});
+  for(let j=0;j<8;j++)s+=`<rect x="${140+j*26}" y="254" width="20" height="20" rx="4" class="pop" style="fill:var(--warn);--d:${(1.8+j*.25).toFixed(2)}s"/>`;
+  s+=T(36,294,'…and it keeps growing',{c:'f11 mut',d:2.2});
+  s+=pnl(470,12,314,300,'A kitchen, not a shopping list',{k:'warn',d:2.6});
+  s+=pod({x:492,y:76,w:110,h:70,k:'bad',mood:'worried',an:'pop',v:{d:2.8}})+T(547,166,'prep cook (CPU)',{c:'f12 b',a:'middle',d:2.8});
+  [0,1,2,3].forEach(j=>{s+=`<rect x="${612+(j%2)*14}" y="${120-j*12}" width="22" height="10" rx="2" class="pop" style="fill:var(--warn);--d:${(3.0+j*.1).toFixed(1)}s"/>`});
+  s+=pod({x:660,y:76,w:104,h:70,k:'teal',mood:'happy',an:'pop',v:{d:3.0}})+T(712,166,'chef (GPU)',{c:'f12 b',a:'middle',d:3.0})+T(740,72,'z z',{c:'f13 b mut',d:3.4});
+  s+=lines(490,212,['The chef waits while the prep','cook is swamped. A faster chef','won’t clear the backlog.'],{lh:20,d:3.6,c:'f13'});
+  s+=pnl(16,326,768,158,'Test it before buying a GPU',{k:'ok',d:4.0});
+  s+=T(36,378,'1. Profile',{c:'f13 b',d:4.2})+chipsRow(130,362,['decoding','resizing','tokenization','scheduling','host → device copies'],{maxX:770,d:4.3,k:'ok'});
+  s+=T(36,430,'2. Then',{c:'f13 b',d:4.9})+chipsRow(130,414,['benchmark a CPU change','optimize the pipeline'],{maxX:770,d:5.0,k:'teal'});
+  s+=T(36,470,'98% CPU is a hypothesis to test, not proof by itself.',{c:'f12 b',d:5.4});
+  return svg(s,'A low GPU utilization puzzle, from an illustrative monitoring snapshot: CPU at 98%, GPU at 25%, RAM at 43%, network at 18%, and a request queue that keeps growing. Think of a kitchen: the chef, the GPU, waits while the prep cook, the CPU, is swamped, so a faster chef won’t clear the backlog. Test it before buying a GPU: first profile decoding, resizing, tokenization, scheduling and host-to-device copies; then benchmark a CPU change or optimize the pipeline. 98% CPU is a hypothesis to test, not proof by itself.');
+}
+
+function V4(){
+  let s=pnl(16,12,768,256,'Size from demand and headroom',{k:'web',d:.1});
+  s+=T(36,74,'minimum vCPU = ⌈ peak demand ÷ target utilization ⌉ = ⌈ 8 ÷ 0.65 ⌉ = 13',{c:'m f15 b',d:.3});
+  [[13,'13 vCPU',96],[16,'16 vCPU',164]].forEach(([n,t,y],r)=>{const d0=.8+r*1.0;s+=T(36,y+22,t,{c:'f13 b',d:d0});for(let j=0;j<n;j++)s+=`<rect x="${120+j*40}" y="${y}" width="36" height="32" rx="6" class="pop" style="fill:var(--${j<8?'warn':'line'});--d:${(d0+j*.04).toFixed(2)}s"/>`});
+  s+=T(120,150,'8 busy of 13 ≈ 62%: under the 65% target ✓',{c:'f12',d:1.6})+T(120,218,'8 busy of 16 = 50%: an available 16-vCPU candidate',{c:'f12',d:2.6});
+  s+=sw(120,242,'warn','demand (8 vCPU-equivalents)',2.8)+T(764,246,'percentages: our arithmetic',{c:'f11 mut',a:'end',d:2.8});
+  s+=pnl(16,282,768,202,'Scaling is rarely linear',{k:'warn',d:3.0});
+  s+=chipsRow(36,320,['CPU clock rates','memory bandwidth','I/O','thread contention','cold starts','per-request variance'],{maxX:480,d:3.2,k:'warn'});
+  s+=T(36,466,'Test candidates with the same representative workload.',{c:'f13 b',d:4.2});
+  const X=v=>540+v*28,Y=v=>460-v*18;
+  s+=`<path d="M540 460H764M540 460V318" class="fade" style="stroke:var(--ink-2);stroke-width:2;--d:3.4s"/>`+T(652,476,'more vCPU →',{c:'f11 mut',a:'middle',d:3.4})+T(546,312,'throughput',{c:'f11 mut',d:3.4});
+  s+=`<path d="M${X(0)} ${Y(0)}L${X(7.6)} ${Y(7.6)}" class="fade" style="stroke:var(--ink-2);stroke-width:2.5;stroke-dasharray:7 5;--d:3.6s"/>`+T(X(7.6)-4,Y(7.6)-6,'ideal',{c:'f11 b',a:'end',d:3.6});
+  s+=`<path d="M${X(0)} ${Y(0)}C${X(3)} ${Y(3)} ${X(5)} ${Y(4.6)} ${X(7.8)} ${Y(5.2)}" pathLength="1" class="aline draw" style="stroke:var(--warn);stroke-width:4;--d:3.8s;--dur:1.2s"/>`+T(760,444,'real (illustrative)',{c:'f11 b warnc',a:'end',d:4.4});
+  return svg(s,'Sizing from demand and headroom. Minimum vCPU = the ceiling of peak demand ÷ target utilization = the ceiling of 8 ÷ 0.65 = 13. With 13 vCPUs, 8 busy is about 62%, under the 65% target; a 16-vCPU instance, an available candidate, runs 8 busy of 16, or 50%. The percentages are our arithmetic. Scaling is rarely linear: CPU clock rates, memory bandwidth, I/O, thread contention, cold starts and per-request variance all matter, so an illustrative real throughput curve bends away from the ideal line. Test candidates with the same representative workload.');
+}
+
+function V5(){
+  let s=pnl(16,12,500,330,'Burstable (T-family): a CPU credit bucket',{k:'warn',d:.1});
+  const row=(y,t,pts,ok,d0)=>{let r=T(36,y+4,t,{c:'f13 b',d:d0})+`<path d="M36 ${y+100}H330" class="fade" style="stroke:var(--ink-2);stroke-width:2;--d:${d0}s"/><path d="M36 ${y+70}H330" class="fade" style="stroke:var(--ok);stroke-width:2;stroke-dasharray:6 4;--d:${d0}s"/>`+T(334,y+74,'baseline',{c:'f10 b okc',d:d0});
+    r+=`<path d="${pts}" pathLength="1" class="aline draw" style="stroke:var(--web);stroke-width:3;--d:${d0+.3}s;--dur:1.4s"/>`;
+    r+=G(`<path d="M0 0H60L54 64H6Z" style="fill:none;stroke:var(--ink-2);stroke-width:2.5"/>`,{x:410,y:y+34,an:'fade',d:d0});
+    if(ok)r+=bucket(410,y+34,.6,'ok',d0+.2)+T(440,y+122,'credits stay',{c:'f11 b okc',a:'middle',d:d0+.4});
+    else r+=bucket(410,y+34,.9,'ok',d0+.2,{o:d0+1.0})+bucket(410,y+34,.45,'warn',d0+1.0,{o:d0+1.8})+bucket(410,y+34,.08,'bad',d0+1.8)+T(440,y+122,'credits drained',{c:'f11 b badc',a:'middle',d:d0+1.9});
+    return r};
+  s+=row(60,'Spiky API: idle, burst, idle ✓','M36 150L80 148L92 92L104 150L170 146L182 96L194 150L260 148L272 88L284 150L330 148',true,.3);
+  s+=row(196,'Constant tokenization ✗','M36 300L60 214L330 216',false,1.6);
+  s+=pnl(530,12,254,330,'When to use it',{k:'ok',d:3.6});
+  s+=icon('yes',558,70,{d:3.8,r:11})+lines(578,74,['baseline load plus','occasional bursts'],{lh:18,d:3.8,c:'f13'});
+  s+=icon('no',558,134,{d:4.0,r:11})+lines(578,138,['sustained, CPU-heavy','inference'],{lh:18,d:4.0,c:'f13'});
+  s+=lines(550,208,['When credits run out, speed','can drop; in some modes,','surplus credits are charged','instead.'],{lh:19,d:4.3,c:'f12'});
+  s+=T(550,314,'Baseline and bucket sizes vary.',{c:'f11 mut',d:4.5});
+  s+=ink(16,356,768,128,['Don’t pick burstable by default','Use it only when the workload really is a baseline plus occasional bursts.'],4.8,{fs:'f17',lh:28,top:44});
+  return svg(s,'Burstable T-family instances work like a CPU credit bucket. They have a baseline CPU level and earn credits for temporary bursts. A spiky API that idles, bursts and idles again keeps its credits. Constant tokenization stays above the baseline and drains the credits. Use burstable instances for a baseline load plus occasional bursts, not for sustained, CPU-heavy inference: when credits run out, speed can drop, and in some modes surplus credits are charged instead. Baseline and bucket sizes vary. Don’t pick burstable by default; use it only when the workload really is a baseline plus occasional bursts.');
+}
+
+function V6(){
+  let s=pnl(16,12,768,236,'Cost efficiency ≠ hourly price',{k:'ok',d:.1});
+  s+=T(36,76,'cost per million requests = P_hour × 10⁶ ÷ (R_sec × 3,600)',{c:'m f15 b',d:.3});
+  s+=T(36,112,'$0.25/hour at 500 req/s:  0.25 × 10⁶ ÷ (500 × 3,600) ≈ $0.139 per million',{c:'m f13 okc b',d:.8});
+  s+=T(36,148,'Compute only. It leaves out:',{c:'f12',d:1.2});
+  s+=chipsRow(36,162,['network','storage','snapshots','idle time','warmup','failure-related capacity'],{maxX:770,d:1.4,k:'warn'});
+  s+=pnl(16,262,768,222,'A pricier instance can be cheaper per request',{k:'web',d:2.0});
+  const R=[['A','$0.25/h','500 req/s',.25,.139,'web'],['B','$0.40/h','1,000 req/s',.40,.111,'teal']];
+  s+=T(36,312,'Hourly price',{c:'f12 b mut',d:2.2})+T(420,312,'Cost per million requests',{c:'f12 b mut',d:2.2});
+  R.forEach(([n,p,r,ph,cm,k],i)=>{const y=328+i*50,d=2.4+i*.4;s+=T(36,y+20,n,{c:'f15 b',d})+bar(60,y,ph*500,28,k,d)+T(68+ph*500,y+20,`${p} · ${r}`,{c:'f12 b',d:d+.4});
+    s+=bar(420,y,cm*1600,28,k,d+.8)+T(428+cm*1600,y+20,`$${cm.toFixed(3)}`,{c:'m f13 b',d:d+1.2})});
+  s+=T(36,456,'B costs more per hour but serves more, so each request is cheaper.',{c:'f13 b',d:3.8})+T(764,478,'instance B is illustrative',{c:'f11 mut',a:'end',d:3.8});
+  s+=T(36,478,'Only throughput that meets the SLO counts.',{c:'f11',d:4.0});
+  return svg(s,'Cost efficiency isn’t the same as hourly price. Cost per million requests = hourly price × one million ÷ (requests per second × 3,600). At $0.25 an hour and 500 requests per second, that’s 0.25 × one million ÷ (500 × 3,600), about $0.139 per million. That’s compute only: it leaves out network, storage, snapshots, idle time, warmup and failure-related capacity. A pricier instance can be cheaper per request: instance A at $0.25 an hour serving 500 requests per second costs $0.139 per million, while an illustrative instance B at $0.40 an hour serving 1,000 requests per second costs $0.111. Only throughput that meets the SLO counts.');
+}
+
+function V7(){
+  let s=pnl(16,12,768,472,'Launching a VM coordinates many separate resources',{k:'web',d:.1});
+  s+=darkBox(36,58,180,48,'AWS CLI / console',.3,{sub:'provisioning request'})+arrow({x1:218,y1:82,x2:264,y2:82},{d:.5,dur:.15,c:'var(--ink-2)'})+solid(268,54,220,56,'db','EC2 API','control plane',.6,{fs:'f14'});
+  const Rr=[['teal','VPC · subnet','routes'],['warn','Security group','SSH rule'],['vol','AMI','machine type'],['db','Root EBS','disk']];
+  Rr.forEach(([k,a,b],i)=>{const x=36+i*190,d=.9+i*.2;s+=arrow({x1:378,y1:108,x2:x+85,y2:146},{d,dur:.2,c:'var(--ink-2)',w:2})+solid(x,146,170,56,k,a,b,d+.1,{fs:'f14'})+arrow({x1:x+85,y1:204,x2:400,y2:244},{d:d+.9,dur:.2,c:'var(--ink-2)',w:2})});
+  s+=solid(290,246,220,52,'ok','Running Amazon Linux VM','',2.2,{fs:'f14'})+arrow({x1:400,y1:300,x2:400,y2:326},{d:2.4,dur:.1,c:'var(--ink-2)'});
+  s+=solid(290,328,220,52,'web','cloud-init, then systemd','',2.6,{fs:'f13'})+arrow({x1:400,y1:382,x2:400,y2:408},{d:2.8,dur:.1,c:'var(--ink-2)'});
+  s+=solid(290,410,220,56,'teal','Health endpoint','listening on loopback',3.0,{fs:'f13'});
+  s+=lines(36,262,['Like building a house:','land (VPC), locks (SG),','blueprint (AMI), foundation','(EBS), then moving in','(cloud-init) and switching','on the lights (systemd).'],{lh:20,d:3.3,c:['f13 b','f12','f12','f12','f12','f12']});
+  s+=lines(540,262,['Each box is its own','resource. A bad route, a','tight SG or the wrong AMI','fails in its own way.','','The guest OS is only one','part of delivering a service.'],{lh:20,d:3.6,c:['f12','f12','f12','f12','','f12 b','f12 b']});
+  return svg(s,'Launching a VM coordinates many separate resources. A provisioning request from the AWS CLI or console goes to the EC2 API, the control plane, which brings together the VPC, subnet and routes; the security group and its SSH rule; the AMI and machine type; and the root EBS disk. Together they produce a running Amazon Linux VM; cloud-init and then systemd configure it, and a health endpoint ends up listening on loopback. Like building a house: land (VPC), locks (security group), blueprint (AMI), foundation (EBS), then moving in (cloud-init) and switching on the lights (systemd). Each box is its own resource: a bad route, a tight security group or the wrong AMI fails in its own way, and the guest OS is only one part of delivering a service.');
+}
+
+function V8(){
+  let s=term(16,12,768,180,[['aws ec2 run-instances \\','b',.2],['  --image-id "$AMI_ID" --instance-type t3.micro --count 1 \\','b',.3],['  --key-name "$KEY_NAME" --security-group-ids "$SG_ID" \\','b',.4],['  --subnet-id "$SUBNET_ID" --associate-public-ip-address \\','b',.5],["  --metadata-options 'HttpTokens=required,HttpEndpoint=enabled' \\",'b',.6],['  --user-data file://lab/user-data.sh \\','b',.7],['  --tag-specifications "ResourceType=instance,Tags=[…]" \\','b',.8],["  --query 'Instances[0].InstanceId' --output text",'b',.9]],{fs:11,lh:19,top:28,d:.1});
+  s+=G(`<rect width="206" height="28" rx="6" style="fill:var(--warn)"/><text x="103" y="19" text-anchor="middle" class="f11 b wht">reference only · creates a paid VM</text>`,{x:566,y:22,an:'stamp',d:1.2});
+  const C=[['vol','AMI','--image-id',['A bootable machine','image. Use a public SSM','parameter; pin a','version to reproduce.']],
+    ['web','Instance type','--instance-type',['CPU, RAM, architecture.','An ARM64 image won’t','run x86-only binaries.']],
+    ['teal','Subnet + public IP','--subnet-id',['Addressing and routing.','A public IP isn’t enough','if routes or filters','block traffic.']],
+    ['warn','Security group','--security-group-ids',['A stateful firewall.','TCP 22 from your IP,','not the whole internet.']],
+    ['ok','Key pair','--key-name',['Public key on the VM.','The private key stays on','your machine, never','in Git.']],
+    ['db','Root EBS','(block device mapping)',['Persistent disk for','Linux. Deleted on','termination by default.']],
+    ['client','User data','--user-data',['First-boot setup via','cloud-init. Not a','per-reboot orchestrator','by default.']],
+    ['ink-2','Metadata','--metadata-options',['Require IMDSv2 tokens:','HttpTokens=required.']]];
+  C.forEach(([k,t,f,L],i)=>{const x=16+(i%4)*195,y=i<4?204:350;s+=card(x,y,182,134,k,t,f,L,1.4+i*.2,{fs:'f11',lh:16,top:76})});
+  return svg(s,'The launch recipe, flag by flag: a reference only, since running it creates a paid VM. aws ec2 run-instances with --image-id for the AMI, --instance-type t3.micro, --count 1, --key-name, --security-group-ids, --subnet-id, --associate-public-ip-address, --metadata-options requiring tokens, --user-data from lab/user-data.sh, --tag-specifications, and --query with --output to print the instance ID. The ingredients: the AMI is a bootable machine image, so use a public SSM parameter and pin a version to reproduce; the instance type sets CPU, RAM and architecture, and an ARM64 image won’t run x86-only binaries; the subnet and public IP handle addressing and routing, but a public IP isn’t enough if routes or filters block traffic; the security group is a stateful firewall, so allow TCP 22 from your IP, not the whole internet; the key pair puts a public key on the VM while the private key stays on your machine, never in Git; the root EBS is the persistent disk for Linux, deleted on termination by default; user data is first-boot setup via cloud-init, not a per-reboot orchestrator by default; and metadata options require IMDSv2 tokens with HttpTokens=required.');
+}
+
+function V9(){
+  let s=pnl(16,12,768,230,'The SSH path, layer by layer',{k:'teal',d:.1});
+  const S=[['client','Workstation','SSH client, public IP'],['web','Internet → IGW','subnet route'],['warn','SG + NACL','TCP 22 from your IP'],['teal','sshd','listening on TCP 22'],['ok','Key + user auth','then encrypted shell']];
+  S.forEach(([k,a,b],i)=>{const x=36+i*148,d=.3+i*.25;s+=G(`<rect width="136" height="76" rx="12" style="fill:var(--${k});fill-opacity:.14;stroke:var(--${k});stroke-width:2.5"/><text x="12" y="28" class="f13 b">${a}</text><text x="12" y="50" class="f11">${b}</text><circle cx="120" cy="62" r="9" style="fill:var(--${k})"/><text x="120" y="66" text-anchor="middle" class="f10 b wht">${i+1}</text>`,{x,y:66,an:'pop',d});if(i<4)s+=arrow({x1:x+138,y1:104,x2:x+146,y2:104},{d:d+.2,dur:.1,c:'var(--ink-2)',w:2})});
+  s+=G(`<rect x="-9" y="-7" width="18" height="14" rx="3" style="fill:var(--vol)"/>`,{x:104,y:166,an:'move',d:1.8,dur:2.4,tx:590});
+  s+=`<path d="M60 166H740" class="fade" style="stroke:var(--line);stroke-width:3;stroke-dasharray:3 5;--d:1.7s"/>`+T(400,206,'every layer must say yes before you get a shell',{c:'f12 b',a:'middle',d:2.2});
+  const E=[['Connection timed out','network path, firewall, or an unresponsive host',[1,2],2.8],['Connection refused','host reached; no listener (or a rejecting firewall)',[3],3.6],['Permission denied (publickey)','connected; SSH authentication was rejected',[4],4.4],['Identity file … not accessible','your local private-key path is wrong or the file is gone',[0],5.2]];
+  s+=pnl(16,256,768,228,'The error message names the layer',{k:'bad',d:2.5});
+  E.forEach(([e,m,st,d],i)=>{const y=310+i*38;s+=T(36,y,e,{c:'m f12 b badc',d})+T(300,y,m,{c:'f12',d})+st.map(j=>`<circle cx="${700+st.indexOf(j)*26}" cy="${y-5}" r="10" class="pop" style="fill:var(--${S[j][0]});--d:${d}s"/><text x="${700+st.indexOf(j)*26}" y="${y-1}" text-anchor="middle" class="f10 b wht">${j+1}</text>`).join('');
+    st.forEach(j=>{s+=ovl(32+j*148,62,144,84,d,{op:.12,o:d+.8,rx:14})})});
+  s+=T(36,466,'Strong clues, not proofs: confirm the cause in the logs.',{c:'f11 mut',d:5.6});
+  return svg(s,'The SSH path, layer by layer: 1, your workstation’s SSH client with its public IP; 2, the internet and Internet Gateway, via the subnet route; 3, the security group and NACL allowing TCP 22 from your IP; 4, sshd listening on TCP 22; 5, key and user authentication, then the encrypted shell. Every layer must say yes before you get a shell. The error message names the layer: “Connection timed out” points to the network path, firewall or an unresponsive host, layers 2 and 3; “Connection refused” means the host was reached but there is no listener, or a firewall rejected it, layer 4; “Permission denied (publickey)” means you connected but SSH authentication was rejected, layer 5; “Identity file not accessible” means your local private-key path is wrong or the file is gone, layer 1. These are strong clues, not proofs: confirm the cause in the logs.');
+}
+
+function V10(){
+  const L=[['[Unit]','tealc'],['Description=Day 73 local HTTP health service',''],['After=network.target',''],['',''],['[Service]','tealc'],['Type=simple',''],['User=aihealth','b'],['ExecStart=/usr/bin/python3 -m http.server 8080 \\',''],['    --bind 127.0.0.1 --directory /opt/ai-infra','b'],['Restart=on-failure','b'],['RestartSec=2s',''],['NoNewPrivileges=true','b'],['ProtectSystem=strict','b'],['',''],['[Install]','tealc'],['WantedBy=multi-user.target','']];
+  let s=term(16,12,440,472,L.map(([t,c],i)=>[t,c,.2+i*.06]),{fs:11,lh:25,top:34,d:.1});
+  const HL=[[6,1.4,'web'],[8,1.9,'teal'],[9,2.4,'warn'],[11,2.9,'ok'],[12,2.9,'ok']];
+  HL.forEach(([i,d,k])=>{s+=`<rect x="22" y="${12+34+i*25-17}" width="428" height="23" rx="4" class="fade" style="fill:var(--${k});fill-opacity:.18;--d:${d}s"/>`});
+  s+=pnl(470,12,314,472,'What each line buys you',{k:'web',d:1.2});
+  const C=[['web','User=aihealth','a dedicated low-privilege user,','not the shared nobody account'],['teal','--bind 127.0.0.1','loopback only: nothing outside','the VM can reach it'],['warn','Restart=on-failure','restarts crashes, within','systemd’s rate limits'],['ok','NoNewPrivileges, ProtectSystem','hardening: no privilege gain,','a read-only system tree']];
+  C.forEach(([k,a,b,c],i)=>{const y=66+i*72,d=1.4+i*.5;s+=`<rect x="490" y="${y}" width="6" height="56" rx="3" class="pop" style="fill:var(--${k});--d:${d}s"/>`+T(506,y+16,a,{c:'m f12 b',d})+T(506,y+36,b,{c:'f12',d})+T(506,y+52,c,{c:'f12',d})});
+  s+=tint(490,362,274,108,'bad',3.6,`<text x="16" y="30" class="f13 b">A manual stop stays stopped</text><text x="16" y="56" class="f12">systemctl stop isn’t a failure:</text><text x="16" y="76" class="f12">not even Restart=always brings</text><text x="16" y="96" class="f12">the unit back.</text>`);
+  return svg(s,'A worked systemd service unit for a local HTTP health service. The [Service] section runs as User=aihealth, a dedicated low-privilege user rather than the shared nobody account; ExecStart runs python3 -m http.server 8080 with --bind 127.0.0.1, loopback only, so nothing outside the VM can reach it; Restart=on-failure with RestartSec=2s restarts crashes within systemd’s rate limits; NoNewPrivileges=true and ProtectSystem=strict harden it, preventing privilege gain and making the system tree read-only. [Install] uses WantedBy=multi-user.target. A manual stop stays stopped: systemctl stop isn’t a failure, and not even Restart=always brings the unit back.');
+}
+
+function V11(){
+  let s=pnl(16,12,500,472,'The health ladder',{k:'ok',d:.1});
+  s+=`<path d="M70 70V456M190 70V456" class="fade" style="stroke:var(--ink-2);stroke-width:6;stroke-linecap:round;--d:.2s"/>`;
+  const R=[['EC2 status checks ok','infrastructure: host-level checks','web'],['systemd: active','the process is running','teal'],['HTTP health responds','expected status and body','warn'],['Inference check succeeds','model loaded → ready for traffic','ok']];
+  R.forEach(([a,b,k],i)=>{const y=420-i*104,d=.5+i*.8;s+=`<path d="M70 ${y}H190" class="fade" style="stroke:var(--${k});stroke-width:8;stroke-linecap:round;--d:${d}s"/>`+icon('yes',130,y-22,{d:d+.3,r:12})+G(`<rect width="276" height="62" rx="10" style="fill:var(--${k});fill-opacity:.12;stroke:var(--${k});stroke-width:2"/><text x="14" y="26" class="f14 b">${i+1}. ${a}</text><text x="14" y="46" class="f12">${b}</text>`,{x:220,y:y-46,an:'pop',d})});
+  s+=T(36,478,'Each rung adds evidence. No rung proves the next.',{c:'f13 b',d:3.8});
+  s+=pnl(530,12,254,472,'Interview: active, but 503?',{k:'bad',d:4.0});
+  s+=T(550,74,'Is it ready?',{c:'f15 b',d:4.2})+T(550,116,'No.',{c:'f30 b badc',d:4.4});
+  s+=lines(550,156,['A process can be alive while:'],{d:4.6,c:'f12 b'});
+  ['weights are still loading','a dependency is missing','GPU memory is exhausted'].forEach((t,i)=>{s+=icon('warn',562,180+i*26,{d:4.8+i*.15,r:8})+T(578,184+i*26,t,{c:'f12',d:4.8+i*.15})});
+  s+=lines(550,280,['So: read the serving logs,','check readiness, send a','representative inference','request, and keep it out of','routing until it passes.'],{lh:20,d:5.4,c:'f12'});
+  s+=T(550,450,'cloud-init and systemd set it',{c:'f11 mut',d:5.8})+T(550,466,'up; neither proves it works.',{c:'f11 mut',d:5.8});
+  return svg(s,'The health ladder has four rungs: 1, EC2 status checks are ok, the host-level infrastructure checks; 2, systemd says active, so the process is running; 3, the HTTP health endpoint responds with the expected status and body; 4, an inference check succeeds, meaning the model is loaded and ready for traffic. Each rung adds evidence, and no rung proves the next. Interview question: the process is active but inference returns 503; is it ready? No. A process can be alive while weights are still loading, a dependency is missing or GPU memory is exhausted. So read the serving logs, check readiness, send a representative inference request, and keep it out of routing until it passes. cloud-init and systemd set it up; neither proves it works.');
+}
+
+function V12(){
+  let s=term(16,12,500,384,[['$ aws --version','b',.2],['# which CLI build','mut',.25],['$ aws sts get-caller-identity','b',.5],['# who am I? the active principal','mut',.55],['$ aws configure list','b',.8],['# where settings come from, not secrets','mut',.85],['$ aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \\','b',1.2],["    --query 'Reservations[].Instances[].State.Name' --output text",'b',1.2],['# lifecycle state: pending, running, stopped…','mut',1.3],['$ aws ec2 describe-instance-status --instance-ids "$INSTANCE_ID"','b',1.7],['# system and instance status checks','mut',1.75],['$ aws ec2 describe-volumes \\','b',2.1],['    --filters "Name=attachment.instance-id,Values=$INSTANCE_ID"','b',2.1],['# EBS disks attached to that instance','mut',2.2]],{fs:11,lh:24,top:32,d:.1});
+  s+=pnl(16,410,500,74,'All read-only',{k:'ok',d:2.5})+T(34,468,'Add --region us-east-2 or use a profile. $INSTANCE_ID is a placeholder.',{c:'f12',d:2.6});
+  s+=pnl(530,12,254,472,'Questions → commands',{k:'web',d:2.8});
+  [['Who am I?','sts get-caller-identity'],['What state is it in?','describe-instances'],['Are the checks OK?','describe-instance-status'],['Which disks?','describe-volumes']].forEach(([q,c],i)=>{const y=82+i*80,d=3.0+i*.3;s+=T(550,y,q,{c:'f14 b',d})+T(550,y+24,c,{c:'m f12 webc',d})});
+  s+=T(550,450,'Or look in the EC2 Console.',{c:'f12 mut',d:4.3});
+  return svg(s,'Read-only AWS checks from your machine. aws --version shows the CLI build; aws sts get-caller-identity shows who you are, the active principal; aws configure list shows where settings come from, not secret values. aws ec2 describe-instances with a --query for State.Name shows the lifecycle state, such as pending, running or stopped; describe-instance-status shows the system and instance status checks; describe-volumes filtered by attachment.instance-id lists the EBS disks attached to that instance. All are read-only; add --region us-east-2 or use a profile, and $INSTANCE_ID is a placeholder. Questions to commands: who am I, sts get-caller-identity; what state is it in, describe-instances; are the checks OK, describe-instance-status; which disks, describe-volumes. Or look in the EC2 Console.');
+}
+
+function V13(){
+  let s=term(16,12,500,300,[['$ systemctl is-active day73-health.service','b',.2],['active','okc',.5],['$ sudo journalctl -u day73-health.service -n 30 --no-pager','b',.8],['# the last 30 log lines for this unit','mut',.85],["$ sudo ss -lntp | grep ':8080'",'b',1.2],['# who is listening on 8080?','mut',1.25],["$ curl -fsS -o /dev/null -w 'http=%{http_code} time=%{time_total}\\n' \\",'b',1.6],['    http://127.0.0.1:8080/health.json','b',1.6],['# prints the status code and total time','mut',1.7]],{fs:11,lh:28,top:34,d:.1});
+  s+=pnl(530,12,254,300,'Flag decoder',{k:'teal',d:2.0});
+  [['-u','filter logs by unit'],['-n 30','last 30 lines'],['-lntp','listening, numeric,|TCP, with process'],['-f','fail on HTTP errors'],['-sS','quiet, but show errors'],['-w','print response stats']].forEach(([a,b],i)=>{const y=70+i*38+(i>2?10:0),d=2.2+i*.15;s+=T(550,y,a,{c:'m f13 b tealc',d})+b.split('|').map((l,j)=>T(612,y+j*15,l,{c:'f11',d})).join('')});
+  s+=pnl(16,326,768,158,'Four layers, four commands',{k:'web',d:3.2});
+  [['systemctl is-active','process','teal'],['journalctl -u','logs','db'],['ss -lntp','listening port','warn'],['curl -fsS','HTTP response','ok']].forEach(([c,l,k],i)=>{const x=36+i*186,d=3.4+i*.25;s+=G(`<rect width="170" height="84" rx="12" style="fill:var(--${k});fill-opacity:.12;stroke:var(--${k});stroke-width:2"/><text x="14" y="30" class="m f12 b">${c}</text><text x="14" y="58" class="f13">→ ${l}</text>`,{x,y:376,an:'pop',d});if(i<3)s+=arrow({x1:x+172,y1:418,x2:x+184,y2:418},{d:d+.2,dur:.1,c:'var(--ink-2)',w:2})});
+  return svg(s,'On the VM: process, logs, port and HTTP response. systemctl is-active day73-health.service printed active; sudo journalctl -u day73-health.service -n 30 --no-pager shows the last 30 log lines for this unit; sudo ss -lntp filtered for :8080 shows who is listening on port 8080; curl -fsS with -w prints the HTTP status code and total time for http://127.0.0.1:8080/health.json. Flags: -u filters logs by unit, -n 30 shows the last 30 lines, -lntp means listening, numeric, TCP and process, -f fails on HTTP errors, -sS stays quiet but shows errors, and -w prints response stats. Four layers, four commands: systemctl is-active for the process, journalctl -u for logs, ss -lntp for the listening port, and curl -fsS for the HTTP response.');
+}
+
+function V14(){
+  let s=pnl(16,12,768,290,'SSH port forwarding: a private tube',{k:'teal',d:.1});
+  s+=solid(36,64,180,80,'client','Your laptop','localhost:18080',.3,{fs:'f15'})+solid(584,64,180,80,'ok','EC2 VM','127.0.0.1:8080 (loopback)',.5,{fs:'f15'});
+  s+=`<path d="M220 104H580" class="fade" style="stroke:var(--teal);stroke-width:26;stroke-linecap:round;stroke-opacity:.25;--d:.8s"/><path d="M220 104H580" class="fade" style="stroke:var(--teal);stroke-width:3;stroke-dasharray:8 6;--d:.8s"/>`+lockI(386,72,{d:1.0,k:'teal',s:.7})+T(400,140,'encrypted SSH on TCP 22',{c:'f11 b',a:'middle',d:1.0});
+  s+=loopPk(226,104,576,104,{d:1.4,dur:1.6,c:'var(--teal)',r:6});
+  s+=code(36,170,728,'ssh -i "$KEY_FILE" -L 18080:127.0.0.1:8080 -N ec2-user@"$PUBLIC_IP"',1.6,{h:32,fs:'f13'});
+  s+=code(36,210,728,'curl -fsS http://127.0.0.1:18080/health.json      # in a second terminal',2.0,{h:32,fs:'f13'});
+  s+=T(36,272,'-i: your private key file   ·   -L 18080:127.0.0.1:8080: local port → the VM’s loopback   ·   -N: no remote shell',{c:'f11',d:2.4});
+  s+=pnl(16,316,376,168,'Or skip public SSH entirely',{k:'web',d:2.8});
+  s+=lines(36,372,['AWS SSM Session Manager can give admin','access with no public SSH endpoint, if','it’s configured properly.'],{lh:21,d:3.0,c:'f13'});
+  s+=tint(408,316,376,168,'bad',3.4,`<text x="18" y="32" class="f14 b">Operational safety</text>`+['Never publish keys or credentials to GitHub.','Check SSH host-key fingerprints.','Narrow source CIDRs; least-privilege roles.','Identify the exact resource before anything','destructive, with a rollback plan.'].map((t,i)=>`<text x="18" y="${58+i*20}" class="f12">${t}</text>`).join(''));
+  return svg(s,'SSH port forwarding works like a private tube. Your laptop’s localhost port 18080 connects through an encrypted SSH tunnel on TCP 22 to the EC2 VM’s loopback-only port 8080. The command is ssh -i with your key file, -L 18080:127.0.0.1:8080 and -N, to ec2-user at the public IP; then, in a second terminal, curl http://127.0.0.1:18080/health.json. -i picks your private key file, -L forwards a local port to the VM’s loopback, and -N runs no remote shell. Or skip public SSH entirely: AWS SSM Session Manager can give admin access with no public SSH endpoint, if it’s configured properly. Operational safety: never publish keys or credentials to GitHub; check SSH host-key fingerprints; use narrow source CIDRs and least-privilege roles; identify the exact resource before anything destructive, with a rollback plan.');
+}
+
+// ---------- Day 73 visuals 15-28 ----------
+function V15(){
+  let s=pnl(16,12,520,472,'The EC2 lifecycle',{k:'web',d:.1});
+  const N=[['Pending',56,76,'web'],['Running',316,76,'ok'],['Stopping',316,206,'warn'],['Stopped',56,206,'warn'],['Shutting down',316,346,'bad'],['Terminated',56,346,'bad']];
+  N.forEach(([t,x,y,k],i)=>{s+=G(`<rect width="150" height="48" rx="24" style="fill:var(--${k});fill-opacity:${i===5?1:.16};stroke:var(--${k});stroke-width:2.5"/><text x="75" y="30" text-anchor="middle" class="f14 b${i===5?' wht':''}">${t}</text>`,{x,y,an:'pop',d:.3+i*.12})});
+  s+=arrow({x1:208,y1:100,x2:312,y2:100},{d:1.2,dur:.2,c:'var(--ok)'});
+  s+=`<path d="M356 74C356 40 436 40 436 74" class="fade" style="fill:none;stroke:var(--ok);stroke-width:3;--d:1.5s"/><path d="M430 64L436 74L444 66" class="fade" style="fill:none;stroke:var(--ok);stroke-width:3;--d:1.5s"/>`+T(396,40,'reboot',{c:'f12 b okc',a:'middle',d:1.5});
+  s+=arrow({x1:391,y1:126,x2:391,y2:202},{d:1.9,dur:.2,c:'var(--warn)'})+T(400,170,'stop',{c:'f12 b warnc',d:1.9});
+  s+=arrow({x1:314,y1:230,x2:210,y2:230},{d:2.2,dur:.2,c:'var(--warn)'});
+  s+=arrow({x1:131,y1:204,x2:131,y2:128},{d:2.5,dur:.2,c:'var(--web)'})+T(140,170,'start',{c:'f12 b webc',d:2.5});
+  s+=`<path d="M468 100H500V370H470" class="fade" style="fill:none;stroke:var(--bad);stroke-width:3;--d:2.9s"/><path d="M478 362L468 370L478 378" class="fade" style="fill:none;stroke:var(--bad);stroke-width:3;--d:2.9s"/>`+T(494,302,'terminate',{c:'f12 b badc',a:'end',d:2.9});
+  s+=arrow({x1:314,y1:370,x2:210,y2:370},{d:3.2,dur:.2,c:'var(--bad)'});
+  s+=T(36,438,'Hibernation applies only to supported setups; not shown.',{c:'f11 mut',d:3.4});
+  s+=T(36,466,'Same VM, three transitions, three different promises.',{c:'f13 b',d:3.6});
+  s+=pnl(550,12,234,472,'Three promises',{k:'warn',d:3.8});
+  [['ok','Reboot',['Usually the same host.','RAM and processes','restart.']],['warn','Stop / start',['Compute released;','usually a new host.','EBS data kept.']],['bad','Terminate',['The instance ends','for good. Root EBS','usually deleted.']]].forEach(([k,t,L],i)=>{s+=tint(566,58+i*140,202,128,k,4.0+i*.3,`<text x="16" y="30" class="f15 b">${t}</text>`+L.map((l,j)=>`<text x="16" y="${56+j*20}" class="f12">${l}</text>`).join(''))});
+  return svg(s,'The EC2 lifecycle. An instance goes from pending to running. Reboot loops back to running. Stop moves it through stopping to stopped, and start takes it back through pending to running. Terminate moves it through shutting down to terminated. Hibernation applies only to supported setups and isn’t shown. Same VM, three transitions, three different promises: a reboot usually keeps the same host while RAM and processes restart; stop and start releases compute, usually moves to a new host, and keeps EBS data; terminate ends the instance for good, and the root EBS volume is usually deleted.');
+}
+
+function V16(){
+  let s=pnl(16,12,768,410,'What survives? (standard EBS-backed EC2)',{k:'web',d:.1});
+  const H=[['Reboot',300,'ok',.6],['Stop / start',476,'warn',1.8],['Terminate',640,'bad',3.0]];
+  s+=T(36,72,'Resource',{c:'f12 b mut',d:.2});H.forEach(([t,x,k,d])=>{s+=TC(x,72,t,k,{c:'f14 b',d:d-.2})});
+  const R=[['RAM, processes',[['no','lost; restart'],['no','lost; restart'],['no','gone']]],['EBS files',[['yes','retained'],['yes','retained'],['warn','deletion policy']]],['Instance store',[['yes','normally kept'],['no','lost'],['no','lost']]],['Auto public IPv4',[['yes','generally kept'],['warn','generally changes'],['no','released']]],['Primary private IPv4',[['yes','retained'],['yes','retained'],['no','released']]],['Root EBS unit + config',[['yes','retained'],['yes','retained'],['warn','usually deleted']]]];
+  R.forEach(([n,C],i)=>{const y=96+i*50;s+=`<rect x="28" y="${y}" width="744" height="42" rx="8" class="fade" style="fill:var(--line);fill-opacity:${i%2?0:.4};--d:.3s"/>`+T(36,y+27,n,{c:'f13 b',d:.3});
+    C.forEach(([ic,t],j)=>{const x=H[j][1],d=H[j][3]+i*.12;s+=icon(ic,x+10,y+21,{d,r:9})+T(x+26,y+26,t,{c:'f12',d})})});
+  s+=T(36,412,'Platform-specific exceptions apply.',{c:'f11 mut',d:3.9});
+  s+=ink(16,436,768,48,['Same VM, different guarantees per transition: check before you stop.'],4.0,{fs:'f14',top:30});
+  return svg(s,'What survives each transition on a standard EBS-backed EC2 instance. RAM and processes: lost and restarted on reboot, lost and restarted on stop and start, gone on terminate. EBS files: retained, retained, then subject to the deletion policy. Instance store: normally kept on reboot, lost on stop and start, lost on terminate. Automatic public IPv4: generally kept on reboot, generally changes on stop and start, released on terminate. Primary private IPv4: retained, retained, released. Root EBS unit and config: retained, retained, usually deleted on terminate. Platform-specific exceptions apply. Same VM, different guarantees per transition: check before you stop.');
+}
+
+function V17(){
+  let s=pnl(16,12,376,300,'Easy to mix up #1: instance store',{k:'teal',d:.1});
+  const ST=[['reboot','yes','kept',.4],['stop/start','no','wiped',1.0],['hardware fails','no','can be lost',1.6]];
+  ST.forEach(([t,ic,r,d],i)=>{const x=40+i*114;s+=G(`<rect width="96" height="96" rx="10" class="panel" style="stroke:var(--teal);stroke-width:2"/>${ic==='yes'?`<rect x="30" y="28" width="36" height="36" rx="6" style="fill:var(--teal)"/>`:`<rect x="30" y="28" width="36" height="36" rx="6" style="fill:none;stroke:var(--bad);stroke-width:2.5;stroke-dasharray:5 4"/>`}`,{x,y:70,an:'pop',d})+icon(ic,x+86,74,{d:d+.2,r:10})+T(x+48,190,t,{c:'f12 b',a:'middle',d})+T(x+48,208,r,{c:`f12 ${ic==='yes'?'okc':'badc'}`,a:'middle',d})});
+  s+=lines(36,252,['A plain reboot normally keeps local data.','Stop/start loses it. Treat it as scratch.'],{lh:20,d:2.2,c:['f12','f12 b']});
+  s+=pnl(408,12,376,300,'Easy to mix up #2: root EBS',{k:'db',d:2.4});
+  s+=G(`<rect width="96" height="96" rx="10" class="panel" style="stroke:var(--db);stroke-width:2"/><rect x="30" y="28" width="36" height="36" rx="6" style="fill:var(--db)"/>`,{x:440,y:70,an:'pop',d:2.6})+icon('yes',526,74,{d:2.8,r:10})+T(488,190,'stop/start',{c:'f12 b',a:'middle',d:2.6})+T(488,208,'kept',{c:'f12 okc',a:'middle',d:2.6});
+  s+=G(`<rect width="96" height="96" rx="10" class="panel" style="stroke:var(--db);stroke-width:2"/><rect x="30" y="28" width="36" height="36" rx="6" style="fill:none;stroke:var(--bad);stroke-width:2.5;stroke-dasharray:5 4"/>`,{x:568,y:70,an:'pop',d:3.0})+icon('no',654,74,{d:3.2,r:10})+T(616,190,'terminate',{c:'f12 b',a:'middle',d:3.0})+T(616,208,'deleted*',{c:'f12 badc',a:'middle',d:3.0});
+  s+=lines(428,244,['*DeleteOnTermination=true by default for','the root volume. Extra volumes usually','survive: inspect the real mappings.'],{lh:18,d:3.4,c:'f11'});
+  s+=pnl(16,326,768,158,'Stopped isn’t free',{k:'warn',d:3.8});
+  s+=T(36,378,'EC2 compute: mostly paused',{c:'f13 b okc',d:4.0})+T(300,378,'still billing:',{c:'f13 b badc',d:4.1})+chipsRow(400,360,['EBS volumes','snapshots','retained IPs'],{maxX:780,d:4.2,k:'warn'})+chipsRow(400,396,['other services'],{maxX:780,d:4.4,k:'warn'});
+  s+=lines(36,448,['Rebooting saves nothing. A stop/start usually swaps the auto public IPv4;','an Elastic IP stays put but has its own allocation and billing.'],{lh:20,d:4.8,c:'f12'});
+  return svg(s,'Two facts that are easy to mix up. Instance store: a plain reboot normally keeps local data, a stop and start wipes it, and a hardware failure can lose it too, so treat it as scratch. Root EBS: data survives a stop and start, but on terminate the root volume is deleted by default because DeleteOnTermination is true; extra volumes usually survive, so inspect the real mappings. Stopped isn’t free: EC2 compute is mostly paused, but EBS volumes, snapshots, retained IPs and other services keep billing. Rebooting saves nothing. A stop and start usually swaps the automatic public IPv4 address; an Elastic IP stays put but has its own allocation and billing.');
+}
+
+function V18(){
+  let s=solid(290,16,220,60,'ink-2','Inference server','vLLM · Triton · FastAPI',.2,{fs:'f15'});
+  const T3=[['db','EBS disk','persistent block storage',['OS, packages and a','persistent cache.'],'Your locker:','kept between shifts.'],['warn','Instance store','local, ephemeral',['Disposable scratch','and model cache.'],'A whiteboard in a rented','room: wiped when you leave.'],['ok','S3','object storage',['Versioned, authoritative','models and checkpoints.'],'The library archive:','the master copy.']];
+  T3.forEach(([k,a,b,L,m1,m2],i)=>{const x=16+i*262,d=.6+i*.4;s+=arrow({x1:400,y1:78,x2:x+122,y2:136},{d:d-.2,dur:.2,c:'var(--ink-2)',w:2.5});
+    s+=G(`<rect width="244" height="236" rx="16" class="panel" style="stroke:var(--${k});stroke-width:2.5"/><rect width="244" height="64" rx="16" style="fill:var(--${k})"/><rect y="40" width="244" height="24" style="fill:var(--${k})"/><text x="18" y="30" class="f17 b wht">${a}</text><text x="18" y="52" class="f12 wht">${b}</text>`+L.map((l,j)=>`<text x="18" y="${94+j*20}" class="f13">${l}</text>`).join('')+`<rect x="12" y="150" width="220" height="70" rx="10" style="fill:var(--${k});fill-opacity:.12"/><text x="24" y="178" class="f12 b">${m1}</text><text x="24" y="198" class="f12">${m2}</text>`,{x,y:140,an:'up',d})});
+  s+=ink(16,396,768,88,['Caches are disposable. Authoritative artifacts are durable.','Never keep the only copy of a model in a cache.'],2.2,{fs:'f17',lh:28,top:38});
+  return svg(s,'Three storage tiers serve an inference server running vLLM, Triton or FastAPI. EBS disk: persistent block storage for the OS, packages and a persistent cache; like your locker, kept between shifts. Instance store: local, ephemeral, disposable scratch and model cache; like a whiteboard in a rented room, wiped when you leave. S3: object storage for versioned, authoritative models and checkpoints; like the library archive, the master copy. Caches are disposable; authoritative artifacts are durable. Never keep the only copy of a model in a cache.');
+}
+
+function V19(){
+  let s=pnl(16,12,376,472,'/mnt/model-cache is empty. Why?',{k:'warn',d:.1});
+  [['db','(a) EBS not mounted','the data is still on the volume'],['bad','(b) Instance store wiped','a stop/start destroyed it'],['web','(c) Wrong path','you’re looking in the wrong place'],['teal','(d) Not restored yet','initialization hasn’t refilled it']].forEach(([k,a,b],i)=>{s+=tint(36,58+i*104,336,92,k,.3+i*.3,`<text x="18" y="36" class="f15 b">${a}</text><text x="18" y="62" class="f12">${b}</text>`)});
+  s+=term(408,12,376,252,[['$ lsblk -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,MODEL,SERIAL','b',1.4],['# device type, model, serial and mounts','mut',1.5],['$ findmnt -M /mnt/model-cache','b',1.9],['# is anything mounted exactly here?','mut',2.0],['$ findmnt -T /mnt/model-cache','b',2.4],['# which filesystem holds this path?','mut',2.5],['$ ls -ld /mnt/model-cache','b',2.9],['# the directory itself','mut',3.0]],{fs:10,lh:26,top:34,d:1.3});
+  s+=tint(408,278,376,92,'bad',3.4,`<text x="18" y="34" class="f14 b">Don’t touch the disk yet</text><text x="18" y="60" class="f12">No mkfs, delete or overwrite until the</text><text x="18" y="78" class="f12">device is positively identified.</text>`);
+  s+=lines(408,402,['df -hT shows filesystems and free space, but','not EBS versus instance store. Use lsblk','MODEL/SERIAL plus AWS metadata for that.'],{lh:20,d:3.8,c:'f12'});
+  return svg(s,'Investigating an unexpectedly empty model directory, /mnt/model-cache. Four possible causes: (a) an EBS volume isn’t mounted, but the data is still on the volume; (b) the instance store was wiped by a stop and start; (c) you’re looking at the wrong path; (d) initialization hasn’t restored the cache yet. Commands: lsblk with NAME, TYPE, SIZE, FSTYPE, MOUNTPOINTS, MODEL and SERIAL shows device type, model, serial and mounts; findmnt -M checks whether anything is mounted exactly here; findmnt -T shows which filesystem holds the path; ls -ld shows the directory itself. Don’t touch the disk yet: no mkfs, delete or overwrite until the device is positively identified. df -hT shows filesystems and free space but not EBS versus instance store; use lsblk MODEL and SERIAL plus AWS metadata for that.');
+}
+
+function V20(){
+  let s=pnl(16,12,768,256,'Retrieve → stage → verify → publish',{k:'ok',d:.1});
+  const S=[['vol','S3 / registry','versioned model'],['web','Staging dir','download every file'],['warn','Verify','manifest · size ·','checksums · perms'],['teal','Publish','atomic switch,','same filesystem'],['ok','Start runtime','prove readiness,','then allow traffic']];
+  S.forEach(([k,a,...b],i)=>{const x=36+i*148,d=.3+i*.5;s+=G(`<rect width="136" height="96" rx="12" style="fill:var(--${k});fill-opacity:.14;stroke:var(--${k});stroke-width:2.5"/><text x="12" y="28" class="f14 b">${a}</text>`+b.map((l,j)=>`<text x="12" y="${52+j*17}" class="f11">${l}</text>`).join(''),{x,y:64,an:'pop',d});if(i<4)s+=arrow({x1:x+138,y1:112,x2:x+146,y2:112},{d:d+.3,dur:.1,c:'var(--ink-2)',w:2})+icon('yes',x+142,176,{d:d+.4,r:9})});
+  s+=G(`<rect x="-9" y="-7" width="18" height="14" rx="3" style="fill:var(--vol)"/>`,{x:104,y:206,an:'move',d:2.8,dur:2.6,tx:592});
+  s+=`<path d="M80 206H720" class="fade" style="stroke:var(--line);stroke-width:3;stroke-dasharray:3 5;--d:2.7s"/>`+T(400,250,'Each arrow is a gate: nothing moves on until the step before it is proven.',{c:'f12 b',a:'middle',d:3.0});
+  s+=pnl(16,282,376,202,'Why not download in place?',{k:'bad',d:3.4});
+  s+=T(36,336,'model.safetensors',{c:'m f12 b',d:3.6})+`<rect x="36" y="346" width="320" height="20" rx="5" class="fade" style="fill:var(--line);--d:3.6s"/>`+bar(36,346,192,20,'warn',3.7)+T(240,361,'60%…',{c:'m f11 b',d:4.2});
+  s+=pod({x:270,y:384,w:84,h:52,k:'bad',mood:'worried',an:'pop',v:{d:4.3}});
+  s+=lines(36,400,['The engine may read a half-','downloaded file and fail in','confusing ways.'],{lh:19,d:4.4,c:'f12'});
+  s+=pnl(408,282,376,202,'Publish with one atomic switch',{k:'web',d:4.6});
+  s+=G(`<rect width="110" height="44" rx="8" style="fill:var(--line)"/><text x="55" y="28" text-anchor="middle" class="m f12 b">model-v1/</text>`,{x:604,y:326,an:'pop',d:4.8})+G(`<rect width="110" height="44" rx="8" style="fill:var(--ok)"/><text x="55" y="28" text-anchor="middle" class="m f12 b wht">model-v2/</text>`,{x:604,y:384,an:'pop',d:5.0});
+  s+=T(428,356,'current →',{c:'m f13 b',d:4.8});
+  s+=G(`<path d="M512 350L598 348" style="stroke:var(--ink-2);stroke-width:3"/>`,{an:'inout',d:4.9,o:5.6})+arrow({x1:512,y1:352,x2:598,y2:404},{d:5.7,dur:.2,c:'var(--ok)'});
+  s+=lines(428,456,['Flip the sign only when the room is ready.'],{d:6.0,c:'f12 b'});
+  return svg(s,'Safe model restoration: retrieve, stage, verify, publish. From S3 or a trusted registry holding a versioned model, download every required file into a staging directory; verify the manifest, size, checksums and permissions; publish with an atomic switch on the same filesystem; then start the runtime, prove readiness and only then allow traffic. Each arrow is a gate: nothing moves on until the step before it is proven. Why not download in place? An engine may read a half-downloaded file, such as a model file at 60%, and fail in confusing ways. Publish with one atomic switch: the current pointer moves from model-v1 to model-v2 in one step. Flip the sign only when the room is ready.');
+}
+
+function V21(){
+  let s=term(16,12,376,262,[['$ bash lab/cache_recovery_sim.sh','b',.3],['# 1. make a unique temp directory','mut',.6],['# 2. write a text placeholder “model”','mut',.9],['# 3. simulate the cache vanishing','mut',1.2],['# 4. restore from a staged copy','mut',1.5],['# 5. byte-compare with the source','mut',1.8],['RESTORE_OK','okc',2.4]],{fs:12,lh:30,top:36,d:.1});
+  s+=tint(16,288,376,196,'ok',2.8,`<text x="18" y="34" class="f15 b">Safe by design</text><text x="18" y="64" class="f12">No AWS calls, no disks formatted, no real</text><text x="18" y="84" class="f12">model downloaded. RESTORE_OK prints only</text><text x="18" y="104" class="f12">after a byte-for-byte match.</text><text x="18" y="150" class="f11 mut">Companion lab script: an offline simulation,</text><text x="18" y="168" class="f11 mut">not a real restore.</text>`);
+  s+=pnl(408,12,376,472,'Startup order for real inference',{k:'web',d:3.2});
+  const D=[['teal','Mount /mnt/model-cache','RequiresMountsFor='],['warn','Oneshot restore unit','fetch → stage → verify → publish'],['ok','Inference service','Requires= + After= the restore'],['db','Readiness check','/health, /health_generate, a real request']];
+  D.forEach(([k,a,b],i)=>{const y=64+i*94,d=3.4+i*.4;s+=G(`<rect width="336" height="70" rx="12" style="fill:var(--${k});fill-opacity:.12;stroke:var(--${k});stroke-width:2.5"/><text x="16" y="28" class="f14 b">${a}</text><text x="16" y="52" class="m f11">${b}</text>`,{x:428,y,an:'pop',d});if(i<3)s+=arrow({x1:596,y1:y+72,x2:596,y2:y+90},{d:d+.2,dur:.1,c:'var(--ink-2)'})});
+  s+=lines(428,440,['vLLM endpoints vary by version. Guidance','only: not deployed today.'],{lh:18,d:5.2,c:'f11 mut'});
+  return svg(s,'A safe offline simulation and the startup order for real inference. bash lab/cache_recovery_sim.sh makes a unique temp directory, writes a text placeholder “model”, simulates the cache vanishing, restores from a staged copy, byte-compares it with the source, and prints RESTORE_OK. It’s safe by design: no AWS calls, no disks formatted and no real model downloaded, and RESTORE_OK prints only after a byte-for-byte match. It’s an offline simulation, not a real restore. For real inference, the startup order is: mount /mnt/model-cache, enforced with RequiresMountsFor; a oneshot restore unit that fetches, stages, verifies and publishes; the inference service, with Requires and After on the restore; and a readiness check using /health, /health_generate and a real request. vLLM endpoints vary by version; this is guidance only and wasn’t deployed today.');
+}
+
+function V22(){
+  let s=pnl(16,12,500,472,'A resilient design (conceptual, not built)',{k:'web',d:.1});
+  s+=darkBox(166,56,200,38,'Inference clients',.3,{fs:'f13'})+arrow({x1:266,y1:96,x2:266,y2:116},{d:.5,dur:.1,c:'var(--ink-2)'});
+  s+=solid(136,118,260,52,'web','Load balancer','routes only to ready backends',.6,{fs:'f14'});
+  [['AZ A',36],['AZ B',276]].forEach(([t,x],i)=>{const d=1.0+i*.2;s+=arrow({x1:266,y1:172,x2:x+110,y2:204},{d:d-.1,dur:.2,c:'var(--web)'})+G(`<rect width="220" height="150" rx="12" style="fill:var(--teal);fill-opacity:.07;stroke:var(--teal);stroke-width:2.5"/><text x="14" y="22" class="f12 b">${t}</text>`,{x,y:206,an:'pop',d})});
+  s+=pod({x:90,y:244,w:110,h:70,k:'ok',mood:'happy',an:'pop',v:{d:1.4}})+T(145,334,'private instance',{c:'f11',a:'middle',d:1.4});
+  s+=pod({x:330,y:244,w:110,h:70,k:'ok',mood:'happy',an:'pop',v:{d:1.6}})+T(385,334,'private instance',{c:'f11',a:'middle',an:'inout',d:1.6,o:2.4});
+  s+=xMark(385,279,2.4,{r:20})+dimR(276,206,220,150,2.4,{rx:12});
+  s+=pod({x:330,y:244,w:110,h:70,k:'warn',mood:'worried',an:'pop',v:{d:3.4}})+T(385,334,'replacement: warming up',{c:'f11 b warnc',a:'middle',d:3.4});
+  s+=xMark(372,188,3.0,{r:9})+T(386,180,'not routed yet',{c:'f11 b badc',d:3.0});
+  s+=solid(36,372,460,50,'vol','S3 artifacts · monitoring · capacity management','',1.8,{fs:'f13'});
+  s+=lines(36,446,['An Auto Scaling Group can replace a VM, but can’t','rebuild local state unless bootstrap and restore are designed in.'],{lh:18,d:3.8,c:'f11'});
+  s+=pnl(530,12,254,300,'Running ≠ ready',{k:'warn',d:4.0});
+  [['launched','web'],['running','teal'],['downloading weights','warn'],['warming up','warn'],['ready → traffic','ok']].forEach(([t,k],i)=>{const y=70+i*46,d=4.2+i*.3;s+=`<circle cx="560" cy="${y}" r="10" class="pop" style="fill:var(--${k});--d:${d}s"/>`+T(580,y+5,t,{c:'f13',d});if(i<4)s+=`<path d="M560 ${y+12}V${y+34}" class="fade" style="stroke:var(--line);stroke-width:3;--d:${d}s"/>`});
+  s+=pnl(530,326,254,158,'Targets, not latency',{k:'db',d:5.6});
+  s+=lines(550,380,['RTO: target time to restore.','RPO: max data loss, as time.','Neither is a latency SLO.'],{lh:24,d:5.8,c:['f12','f12','f12 b']});
+  return svg(s,'A resilient design, conceptual and not built. Inference clients reach a load balancer that routes only to ready backends, with private instances in Availability Zones A and B, backed by S3 artifacts, monitoring and capacity management. When the instance in AZ B fails, a replacement starts warming up and isn’t routed until it’s ready. An Auto Scaling Group can replace a VM but can’t rebuild local state unless bootstrap and restore are designed in. Running isn’t ready: launched, running, downloading weights, warming up, and only then ready for traffic. RTO is the target time to restore; RPO is the maximum data loss, measured as time; neither is a latency SLO.');
+}
+
+function V23(){
+  let s=pnl(16,12,768,472,'Six steps for any failure',{k:'bad',d:.1});
+  const S=[['web','Observe',['impact, time window,','error codes, affected','clients']],['teal','Isolate',['client, network, guest,','process, disk, accelerator','or model layer?']],['db','Collect evidence',['status checks, security','rules, logs, mounts,','queues, SLOs']],['warn','Hypothesize',['prefer evidence-backed','causes; say what you’re','unsure about']],['vol','Repair',['the narrowest safe','change, with a','rollback plan']],['ok','Verify',['a representative request,','sustained health and a','prevention plan']]];
+  S.forEach(([k,t,L],i)=>{const c=i%3,r=Math.floor(i/3),x=36+c*248,y=62+r*206,d=.3+i*.4;s+=tint(x,y,232,186,k,d,`<circle cx="34" cy="38" r="20" style="fill:var(--${k})"/><text x="34" y="45" text-anchor="middle" class="f17 b wht">${i+1}</text><text x="66" y="45" class="f17 b">${t}</text>`+L.map((l,j)=>`<text x="18" y="${92+j*22}" class="f13">${l}</text>`).join(''));
+    if(c<2)s+=arrow({x1:x+234,y1:y+93,x2:x+246,y2:y+93},{d:d+.3,dur:.1,c:'var(--ink-2)',w:2})});
+  s+=`<path d="M650 250V262H152V266" class="fade" style="fill:none;stroke:var(--ink-2);stroke-width:2;--d:1.5s"/>`;
+  return svg(s,'Six steps for any failure: 1, observe: impact, time window, error codes and affected clients; 2, isolate: is it the client, network, guest, process, disk, accelerator or model layer? 3, collect evidence: status checks, security rules, logs, mounts, queues and SLOs; 4, hypothesize: prefer evidence-backed causes and say what you’re unsure about; 5, repair: the narrowest safe change, with a rollback plan; 6, verify: a representative request, sustained health and a prevention plan.');
+}
+
+function V24(){
+  let s=pnl(16,12,768,350,'What actually happened in the live EC2 lab',{k:'ok',d:.1});
+  const R=[['yes','Provisioned AL2023 t3.micro','EC2 system, instance and EBS checks: ok'],['yes','SSH as ec2-user','an interactive shell was established'],['yes','Cloud bootstrap','cloud-init status --wait → status: done'],['yes','Health service','systemd active (running); /health.json gave the expected JSON'],['yes','SSH tunnel','curl via 127.0.0.1:18080 returned the same JSON'],['yes','Controlled outage','systemctl stop → curl: (7) could not connect; clean deactivation'],['warn','Manual recovery','systemctl start → is-active: active (no HTTP re-check captured)'],['yes','Cleanup','terminated; security group, key pair and local key deleted']];
+  R.forEach(([ic,a,b],i)=>{const y=70+i*36,d=.3+i*.3;s+=icon(ic,46,y-5,{d,r:10})+T(66,y,a,{c:'f13 b',d})+T(300,y,b,{c:'f12',d})});
+  s+=pnl(16,376,768,108,'Still to do',{k:'warn',d:2.9});
+  s+=chipsRow(36,414,['repeatable full cloud deployment','HTTP check after a restart','ASG / multi-AZ recovery','performance test on a real model server'],{maxX:770,d:3.1,k:'warn'});
+  return svg(s,'What actually happened in the live EC2 lab. Provisioned an Amazon Linux 2023 t3.micro: EC2 system, instance and EBS checks were ok. SSH as ec2-user: an interactive shell was established. Cloud bootstrap: cloud-init status --wait returned status done. Health service: systemd active and running, and /health.json gave the expected JSON. SSH tunnel: curl via 127.0.0.1:18080 returned the same JSON. Controlled outage: systemctl stop led to curl error 7, could not connect, with a clean deactivation in the journal. Manual recovery: systemctl start, then is-active returned active, but no HTTP re-check was captured. Cleanup: the instance was terminated and the security group, key pair and local key deleted. Still to do: a repeatable full cloud deployment, an HTTP check after a restart, ASG and multi-AZ recovery, and a performance test on a real model server.');
+}
+
+function V25(){
+  let s='';
+  const C=[['web','1 · SSH no longer works','',['Seen: no active lab instance;','the old IP times out; the','local key file is gone.','!Cause: intentional termination','!and cleanup, not a broken rule.','Response: nothing to repair. A','new lab needs a new authorized','VM and key.']],
+    ['warn','2 · HTTP unavailable','',['Trigger: sudo systemctl stop.','Seen: curl: (7) could not','connect; journal: deactivated.','!Cause: a deliberate stop,','!not a crash.','Proof: is-active → active.','Not verified: an HTTP request','after the restart.']],
+    ['db','3 · Model cache lost','simulation',['Instance-store cache wiped by','a stop/start; EBS root intact.','!A missing mount isn’t proof','!the data is gone.','Repair: re-fetch from S3,','stage, verify, publish, prove','readiness. (The real t3.micro','had no instance store.)']]];
+  C.forEach(([k,t,sub,L],i)=>{s+=card(16+i*262,12,244,300,k,t,sub,L,.3+i*.4,{fs:'f12',lh:20,top:86})});
+  s+=tint(16,326,768,158,'bad',1.8,`<text x="18" y="34" class="f15 b">Security note from the real log</text><text x="18" y="66" class="m f12 b">Special user nobody configured, this is not safe!</text><text x="18" y="96" class="f13">The service still ran, but give the app a dedicated low-privilege user. The updated</text><text x="18" y="118" class="f13">bootstrap script does; it wasn’t tested in the original EC2 trace.</text>`);
+  return svg(s,'Three incidents. Incident 1, SSH no longer works: there was no active lab instance, the old IP timed out and the local key file was gone. The cause was intentional termination and cleanup, not a broken rule, so there’s nothing to repair; a new lab needs a new authorized VM and key. Incident 2, HTTP unavailable: triggered by sudo systemctl stop; curl error 7 could not connect and the journal showed the unit deactivated. The cause was a deliberate stop, not a crash. Proof of recovery: is-active returned active. Not verified: an HTTP request after the restart. Incident 3, model cache lost, a simulation: an instance-store cache wiped by a stop and start while the EBS root stays intact. A missing mount isn’t proof the data is gone. Repair: re-fetch from S3, stage, verify, publish and prove readiness; the real t3.micro had no instance store. Security note from the real log: systemd warned “Special user nobody configured, this is not safe!” The service still ran, but give the app a dedicated low-privilege user; the updated bootstrap script does, though it wasn’t tested in the original EC2 trace.');
+}
+
+function V26(){
+  let s=pnl(16,12,376,236,'“GPU at 20%, users say slow?”',{k:'web',d:.1});
+  s+=lines(36,72,['Check upstream first: CPU','preprocessing, queues, batching,','input I/O.','Measure: CPU flame graphs, queue','length, GPU traces, p95 latency,','throughput.'],{lh:20,d:.3,c:['f12 b','f12','f12','f12 b','f12','f12']});
+  s+=T(36,232,'Low utilization alone doesn’t justify a new GPU.',{c:'f12 b webc',d:1.0});
+  s+=pnl(408,12,376,236,'“Stop/start lost my IP and cache?”',{k:'warn',d:1.2});
+  s+=lines(428,72,['The auto public IPv4 is generally','replaced. Instance store is','ephemeral; EBS persists.','Re-fetch and verify the model','before serving.'],{lh:20,d:1.4,c:['f12','f12','f12','f12 b','f12 b']});
+  s+=T(428,232,'Stable ingress mustn’t hang on a VM’s IP.',{c:'f12 b warnc',d:2.0});
+  s+=pnl(16,262,768,222,'“Can four 16 GiB nodes host one 40 GiB model?”',{k:'bad',d:2.2});
+  s+=T(36,318,'one 40 GiB model',{c:'f12 b',d:2.4})+bar(36,326,280,30,'vol',2.5);
+  [0,1,2,3].forEach(i=>{s+=G(`<rect width="112" height="44" rx="8" style="fill:none;stroke:var(--ok);stroke-width:2.5"/><text x="56" y="28" text-anchor="middle" class="m f12 b">16 GiB node</text>`,{x:36+i*120,y:380,an:'pop',d:2.8+i*.15})});
+  s+=brk(36,508,434,'64 GiB in total, but never in one process','ink-2',3.5,{up:false});
+  s+=T(560,318,'Not automatically.',{c:'f17 b badc',d:3.8});
+  s+=lines(560,348,['Options:','a node with more memory','a more memory-efficient model','supported distributed','partitioning'],{lh:22,d:4.1,c:['f12 b','f12','f12','f12','f12']});
+  return svg(s,'Interview corner. “GPU at 20% and users say it’s slow?” Check upstream first: CPU preprocessing, queues, batching and input I/O; measure with CPU flame graphs, queue length, GPU traces, p95 latency and throughput. Low utilization alone doesn’t justify a new GPU. “Stop/start lost my IP and cache?” The automatic public IPv4 is generally replaced; instance store is ephemeral while EBS persists; re-fetch and verify the model before serving, and stable ingress mustn’t hang on a VM’s IP. “Can four 16 GiB nodes host one 40 GiB model?” Not automatically: 64 GiB in total is never available to one process. Options: a node with more memory, a more memory-efficient model, or supported distributed partitioning.');
+}
+
+const miniSvg=(inner,vb)=>`<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+function V27(){
+  const I1=[0,1,2,3].map(i=>`<rect x="${i*16}" y="${24-i*6}" width="12" height="${6+i*6}" rx="2" style="fill:var(--${['web','teal','warn','ok'][i]})"/>`).join('');
+  const I2=`<rect x="2" y="6" width="24" height="20" rx="4" style="fill:var(--bad)"/><rect x="32" y="6" width="24" height="20" rx="4" style="fill:var(--teal)"/><text x="6" y="21" class="f11 b wht">CPU</text><text x="35" y="21" class="f11 b wht">GPU</text>`;
+  const I3=`<text x="2" y="22" class="m f12 b">$/M req</text>`;
+  const I4=`<rect x="4" y="4" width="24" height="24" rx="4" style="fill:var(--teal)"/><rect x="36" y="4" width="24" height="24" rx="4" style="fill:none;stroke:var(--bad);stroke-width:2.5;stroke-dasharray:4 3"/>`;
+  const I5=`<path d="M2 16H14M20 16H32M38 16H50" style="stroke:var(--ink-2);stroke-width:3"/><circle cx="17" cy="16" r="3" style="fill:var(--ok)"/><circle cx="35" cy="16" r="3" style="fill:var(--ok)"/><circle cx="56" cy="16" r="5" style="fill:var(--ok)"/>`;
+  const I6=`<path d="M10 4V28M50 4V28" style="stroke:var(--ink-2);stroke-width:3"/><path d="M10 10H50M10 18H50M10 26H50" style="stroke:var(--ok);stroke-width:3"/>`;
+  const items=[[miniSvg(I6,'0 0 60 32'),'<b>A VM is infrastructure, not an application.</b> EC2 checks, systemd, HTTP health and inference are four separate rungs.'],
+    [miniSvg(I2,'0 0 60 32'),'<b>Pick instances from measurements.</b> 98% CPU next to 25% GPU says “test the pipeline”, not “buy a GPU”.'],
+    [miniSvg(I3,'0 0 60 32'),'<b>Size with headroom; judge by cost per useful request.</b> ⌈8 ÷ 0.65⌉ = 13 vCPU; $0.25/h at 500 req/s ≈ $0.139 per million.'],
+    [miniSvg(I4,'0 0 64 32'),'<b>EBS survives stop/start; instance store doesn’t.</b> Reboot normally keeps both; root EBS is usually deleted at termination.'],
+    [miniSvg(I5,'0 0 62 32'),'<b>Restore models by retrieve → stage → verify → publish,</b> then prove readiness before any traffic.'],
+    [miniSvg(I1,'0 0 64 32'),'<b>Report only what you verified.</b> The lab proved provisioning, SSH, bootstrap, a tunnel and a process restart, not full recovery.']];
+  return `<ul class="take">${items.map(([ic,t],i)=>`<li class="up" style="--d:${.3+i*.3}s">${ic}<div>${t}</div></li>`).join('')}</ul>`;
+}
+function V28(){
+  const Q=[['web','A VM passes its EC2 status checks. Is the vLLM server ready?','Not necessarily. Host checks don’t validate a loaded model or the inference API.'],
+    ['warn','Instance store vs EBS: what survives a reboot, and what survives a stop/start?','A reboot normally keeps instance-store data; a stop/start loses it. EBS data persists across stop/start.'],
+    ['ok','How do you prove a restarted inference service has really recovered?','Check the active unit, the listening socket, the health endpoint, and a representative inference request after the restart.'],
+    ['db','Why can a pricier instance cost less per million requests?','More SLO-compliant throughput spreads the hourly price over more useful requests.']];
+  return `<div class="quiz"><div class="cards">${Q.map(([k,q,a],i)=>`<button class="card up" style="--k:var(--${k});--d:${.3+i*.15}s" aria-pressed="false"><span class="card-inner"><span class="face front"><small>Question ${i+1}</small><span class="q">${q}</span><em>Tap to flip</em></span><span class="face back" aria-hidden="true"><small>Answer</small><span class="q">${a}</span></span></span></button>`).join('')}</div><button class="again up" style="--d:1s" data-action="restart">Watch again from the start</button></div>`;
+}
+
+// ---------- Scenes ----------
+const CH=['Intro','Virtualization','Choosing a family','Provisioning','Readiness','Command lab','Lifecycle','Storage','Recovery','Resilience','The real lab','Wrap-up'];
+const P=(t,d)=>`<p class="up" style="--d:${d}s">${t}</p>`;
+const R=(t,d)=>`<p class="rule up" style="--d:${d}s"><span>${t}</span></p>`;
+const B=(a,b,r)=>P(a,.2)+(b?P(b,.35):'')+R(r,b?.5:.35);
+const SC=[
+ {ch:0,dur:12,title:'Cloud Compute Instances',vis:V0(),copy:`<p class="course up" style="--d:.05s">AI Infrastructure &amp; ML Systems, Day 73 · Phase 5</p><h1 class="long up" style="--d:.15s">Cloud Compute Instances</h1><p class="lede up" style="--d:.3s">Provisioning, storage and recovery: why a VM that answers SSH still might not answer a single model request.</p><button class="start up" style="--d:.45s" data-action="start"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>Start the explainer</button><p class="hint up" style="--d:.6s">About 6 minutes, 11 chapters. Use ← → or swipe to go at your own pace.</p><p class="hint rotate-hint up" style="--d:.7s">Tip: turn your phone sideways for bigger diagrams.</p>`},
+ {ch:1,dur:13,title:'Virtual machines, containers, Pods',vis:V1(),body:B('A hypervisor slices one host into isolated VMs.','Containers share a kernel; Pods group containers.','A Pod isn’t a VM.')},
+ {ch:2,dur:12,title:'Instance families',vis:V2(),body:B('Families trade off CPU, RAM, storage, network and accelerators.','Match the family to the bottleneck.','Bottleneck first, brand second.')},
+ {ch:2,dur:12.5,title:'The idle GPU puzzle',vis:V3(),body:B('98% CPU, 25% GPU and a growing queue.','The GPU is probably being underfed.','Profile before you buy.')},
+ {ch:2,dur:12,title:'Sizing with headroom',vis:V4(),body:B('8 vCPU of demand at a 65% target needs 13 vCPU.','Then test real candidates, because scaling bends.','Headroom, then measurement.')},
+ {ch:2,dur:12,title:'Burstable instances',vis:V5(),body:B('T-family instances spend credits to burst above a baseline.','Constant tokenization drains them.','Burstable isn’t for sustained load.')},
+ {ch:2,dur:11.5,title:'Cost per million requests',vis:V6(),body:B('$0.25 an hour at 500 req/s is about $0.139 per million.','More throughput can beat a lower price.','Price the useful work.')},
+ {ch:3,dur:12.5,title:'From API call to Linux service',vis:V7(),body:B('A launch ties together network, firewall, image, disk and bootstrap.','Each piece can fail on its own.','Separate resources, separate failures.')},
+ {ch:3,dur:13,title:'The launch recipe',vis:V8(),body:B('Every run-instances flag maps to one ingredient.','Each ingredient has its own gotcha.','Reference only: it costs money.')},
+ {ch:3,dur:13,title:'Reading SSH errors',vis:V9(),body:B('SSH crosses five layers before you get a shell.','Each error message points at a layer.','Read the error, then the logs.')},
+ {ch:4,dur:12.5,title:'A worked systemd unit',vis:V10(),body:B('cloud-init sets things up; systemd keeps them running.','Loopback binding, a dedicated user, hardening, restarts.','Configured isn’t ready.')},
+ {ch:4,dur:12.5,title:'The health ladder',vis:V11(),body:B('Infrastructure, process, HTTP health, inference: four rungs.','“Active” can still mean HTTP 503.','Climb every rung.')},
+ {ch:5,dur:12,title:'Checks from your laptop',vis:V12(),body:B('Who am I, what state, which checks, which disks.','All read-only.','Inspect before you act.')},
+ {ch:5,dur:12,title:'Checks on the VM',vis:V13(),body:B('Process, logs, port, HTTP: one command each.','Know what each flag does.','One layer per command.')},
+ {ch:5,dur:12,title:'Tunnels and safety',vis:V14(),body:B('SSH -L reaches a loopback-only service safely.','Keys stay private; sources stay narrow.','Never expose what a tunnel can reach.')},
+ {ch:6,dur:12.5,title:'The EC2 lifecycle',vis:V15(),body:B('Reboot, stop/start and terminate are different journeys.','Each one keeps different things.','Know which button you’re pressing.')},
+ {ch:6,dur:13,title:'What survives?',vis:V16(),body:B('RAM never survives; EBS survives stop/start.','Instance store survives only a reboot.','Check the table before you stop.')},
+ {ch:6,dur:13,title:'Two traps and a bill',vis:V17(),body:B('Instance store: reboot keeps, stop/start wipes.','Root EBS: kept on stop, deleted on terminate by default.','Stopped still costs money.')},
+ {ch:7,dur:12,title:'Three storage tiers',vis:V18(),body:B('EBS persists, instance store is scratch, S3 is the master copy.','Keep authoritative models durable.','Caches are disposable.')},
+ {ch:7,dur:12.5,title:'The empty model directory',vis:V19(),body:B('Unmounted, wiped, wrong path or not yet restored?','Identify the device before touching it.','Diagnose before mkfs.')},
+ {ch:8,dur:13,title:'Stage, verify, publish',vis:V20(),body:B('Download into staging, verify, then switch atomically.','Never let an engine read a half-written model.','Gate every step.')},
+ {ch:8,dur:12.5,title:'Simulate, then design the startup',vis:V21(),body:B('An offline script rehearses restore safely.','Real services wait on the mount and the restore.','Order startup by dependency.')},
+ {ch:9,dur:13,title:'Designing for failure',vis:V22(),body:B('Spread instances across zones behind a readiness-aware load balancer.','A replacement VM isn’t ready the moment it runs.','Route to ready, not to running.')},
+ {ch:9,dur:12,title:'Six steps for any failure',vis:V23(),body:B('Observe, isolate, collect, hypothesize, repair, verify.','Name your uncertainty; make the smallest safe fix.','Evidence before action.')},
+ {ch:10,dur:12.5,title:'What the live lab proved',vis:V24(),body:B('A small CPU VM was launched, used, broken on purpose and cleaned up.','One step lacked an HTTP re-check.','Claim only what was captured.')},
+ {ch:10,dur:13,title:'Three incidents',vis:V25(),body:B('Cleanup looked like a broken SSH; a stop looked like an outage.','The cache loss was a simulation.','Name the real cause.')},
+ {ch:11,dur:13,title:'Interview corner',vis:V26(),body:B('Idle GPUs, lost IPs and memory that doesn’t add up.','Each answer starts with evidence.','Reason, don’t guess.')},
+ {ch:11,dur:13,title:'What to remember',vis:V27(),body:P('Six ideas carry the whole lesson.',.2)+P('Next, check yourself with four quick questions.',.35)},
+ {ch:11,dur:10,title:'Check yourself',vis:V28(),body:P('Answer in your head first, then tap a card to flip it.',.2)+P('Next up: Day 74.',.35)}
+];
+// ---------- Player ----------
+const stage=document.getElementById('stage'),track=document.getElementById('track'),chap=document.getElementById('chap'),count=document.getElementById('count'),live=document.getElementById('live');
+const btnPrev=document.getElementById('prev'),btnNext=document.getElementById('next'),btnPlay=document.getElementById('play'),btnReplay=document.getElementById('replay');
+const strip=s=>s.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&');
+const els=[],fills=[],segs=[];
+SC.forEach((s,i)=>{
+  const sec=document.createElement('section');sec.className='scene';
+  sec.setAttribute('aria-label',`Scene ${i+1} of ${SC.length}: ${strip(s.title)}`);
+  sec.innerHTML=`<div class="copy">${s.copy||`<h2 class="up" style="--d:.05s">${s.title}</h2>${s.body}`}</div><div class="vis">${s.vis}</div>`;
+  stage.appendChild(sec);els.push(sec);
+  const b=document.createElement('button');b.className='seg'+(i>0&&SC[i-1].ch!==s.ch?' chstart':'');
+  b.setAttribute('aria-label',`Go to scene ${i+1}: ${strip(s.title)}`);b.innerHTML='<i><b></b></i>';
+  b.addEventListener('click',()=>go(i));track.appendChild(b);segs.push(b);fills.push(b.querySelector('b'));
+});
+const ICON_PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',ICON_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>';
+let cur=-1,auto=false,t0=performance.now(),onTimer=null;
+function setAuto(v){
+  auto=v;btnPlay.innerHTML=v?ICON_PAUSE:ICON_PLAY;btnPlay.setAttribute('aria-label',v?'Pause auto-play':'Start auto-play');btnPlay.setAttribute('aria-pressed',String(v));
+  if(v&&cur>=0){const dur=SC[cur].dur*1000,el=performance.now()-t0;if(el>dur-1200)t0=performance.now()-(dur-1200)}
+}
+function go(i,{replay=false}={}){
+  i=Math.max(0,Math.min(SC.length-1,i));
+  if(i===cur&&!replay)return;
+  const prev=cur;
+  els.forEach((el,j)=>{el.classList.toggle('active',j===i);el.classList.toggle('past',j<i);
+    if(j===i){el.inert=false;el.removeAttribute('aria-hidden')}else{el.inert=true;el.setAttribute('aria-hidden','true')}});
+  if(prev>=0&&prev!==i){const p=prev;setTimeout(()=>{if(cur!==p)els[p].classList.remove('on')},750)}
+  const el=els[i];el.classList.remove('on');void el.getBoundingClientRect();
+  clearTimeout(onTimer);const delay=(prev===i)?40:260;
+  onTimer=setTimeout(()=>{el.classList.add('on');t0=performance.now()},delay);
+  t0=performance.now()+delay;cur=i;el.scrollTop=0;
+  const s=SC[i];
+  chap.innerHTML=s.ch===0?'<b>Intro</b>':`Chapter ${s.ch} of ${CH.length-1}: <b>${CH[s.ch]}</b>`;
+  count.textContent=`${i+1} / ${SC.length}`;
+  live.textContent=`Scene ${i+1} of ${SC.length}: ${strip(s.title)}`;
+  btnPrev.disabled=i===0;btnNext.disabled=i===SC.length-1;
+  fills.forEach((f,j)=>{f.style.width=j<i?'100%':'0%'});
+  segs.forEach((b,j)=>{if(j===i)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current')});
+}
+function tick(now){
+  if(cur>=0){const dur=SC[cur].dur*1000,el=Math.max(0,now-t0);fills[cur].style.width=(Math.min(1,el/dur)*100).toFixed(2)+'%';
+    if(auto&&el>=dur){if(cur<SC.length-1)go(cur+1);else setAuto(false)}}
+  requestAnimationFrame(tick);
+}
+btnPrev.addEventListener('click',()=>go(cur-1));
+btnNext.addEventListener('click',()=>go(cur+1));
+btnPlay.addEventListener('click',()=>{if(!auto&&cur===SC.length-1){go(0)}setAuto(!auto);if(auto&&cur===0)go(1)});
+btnReplay.addEventListener('click',()=>go(cur,{replay:true}));
+stage.addEventListener('click',e=>{
+  const a=e.target.closest('[data-action]');
+  if(a){if(a.dataset.action==='start'){setAuto(true);go(1)}else if(a.dataset.action==='restart'){setAuto(true);go(1)}return}
+  const c=e.target.closest('.card');
+  if(c){const f=c.classList.toggle('flipped');c.setAttribute('aria-pressed',String(f));c.querySelector('.front').setAttribute('aria-hidden',String(f));c.querySelector('.back').setAttribute('aria-hidden',String(!f))}
+});
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  const onBtn=e.target.closest&&e.target.closest('button');
+  if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();go(cur+1)}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();go(cur-1)}
+  else if(e.key===' '&&!onBtn){e.preventDefault();btnPlay.click()}
+  else if(e.key==='r'||e.key==='R'){go(cur,{replay:true})}
+  else if(e.key==='Home'){go(0)}else if(e.key==='End'){go(SC.length-1)}
+});
+let sx=null,sy=null;
+stage.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY},{passive:true});
+stage.addEventListener('touchend',e=>{if(sx==null)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.4)go(cur+(dx<0?1:-1));sx=null},{passive:true});
+setAuto(false);go(0);requestAnimationFrame(tick);
+</script>
+</body>
+</html>
