@@ -1,7 +1,7 @@
 # Day 76 — AWS IAM for AI Infrastructure
 
-> **220-day AI Infrastructure / ML Systems roadmap · Phase 5: Cloud & Infrastructure as Code**  
-> **Study date:** December 13, 2026 · **Topic:** Identity and Access Management (IAM)  
+> **220-day AI Infrastructure / ML Systems roadmap · Phase 5: Cloud & Infrastructure as Code**
+> **Study date:** December 13, 2026 · **Topic:** Identity and Access Management (IAM)
 > **Status:** Completed hands-on exercises (policy simulation and static validation); **no production IAM roles, EKS clusters, or S3 objects were deployed**.
 
 ## Executive summary
@@ -71,9 +71,6 @@ day76-iam/
 ├── scripts/
 │   ├── run-simulations.sh
 │   └── validate-trust.sh
-├── notes/
-│   ├── Day76_IAM_Illustrated_Notes.tex
-│   └── Day76_IAM_Illustrated_Notes.pdf
 └── evidence/           # Selected session screenshots, review before publishing
 ```
 
@@ -98,8 +95,8 @@ for f in policies/*.json; do python3 -m json.tool "$f" >/dev/null || exit 1; don
 echo 'All JSON policy documents parsed successfully'
 ```
 
-**Parts:** `for ... in` loops over policy files; `python3 -m json.tool` parses JSON; `>/dev/null` suppresses normal output; `|| exit 1` stops on failure; `echo` confirms success.  
-**Does:** verifies JSON syntax only, not IAM authorization or trust-policy semantics.  
+**Parts:** `for ... in` loops over policy files; `python3 -m json.tool` parses JSON; `>/dev/null` suppresses normal output; `|| exit 1` stops on failure; `echo` confirms success.
+**Does:** verifies JSON syntax only, not IAM authorization or trust-policy semantics.
 **Alternative:** `python3 -m json.tool policies/inference-policy.json` prints a formatted version of one policy.
 
 ### 2. Identify the authenticated principal
@@ -108,8 +105,8 @@ echo 'All JSON policy documents parsed successfully'
 aws sts get-caller-identity
 ```
 
-**Parts:** `aws` invokes the AWS CLI; `sts` selects AWS Security Token Service; `get-caller-identity` reports the active identity.  
-**Does:** shows which principal the AWS CLI is using (not which principal a hypothetical policy simulates).  
+**Parts:** `aws` invokes the AWS CLI; `sts` selects AWS Security Token Service; `get-caller-identity` reports the active identity.
+**Does:** shows which principal the AWS CLI is using (not which principal a hypothetical policy simulates).
 **Alternative:** `aws sts get-caller-identity --query Arn --output text` prints the ARN only.
 
 ### 3. Run policy simulations
@@ -118,8 +115,8 @@ aws sts get-caller-identity
 bash scripts/run-simulations.sh
 ```
 
-**Parts:** `bash` runs the shell script; `scripts/run-simulations.sh` contains six read-only IAM simulation experiments.  
-**Does:** invokes the real AWS IAM simulator; does **not** execute the simulated S3/CloudWatch operations.  
+**Parts:** `bash` runs the shell script; `scripts/run-simulations.sh` contains six read-only IAM simulation experiments.
+**Does:** invokes the real AWS IAM simulator; does **not** execute the simulated S3/CloudWatch operations.
 **Alternative:** run any command from the script individually for more focused debugging.
 
 **Key CLI patterns:**
@@ -134,8 +131,8 @@ aws iam simulate-custom-policy \
   --output table
 ```
 
-**Parts:** `--policy-input-list` supplies policy strings; `$(cat ...)` reads one file into one string; `--action-names` lists operations; `--resource-arns` lists targets; `--query` extracts selected response fields; `--output table` formats them.  
-**Does:** evaluates three actions on one model object.  
+**Parts:** `--policy-input-list` supplies policy strings; `$(cat ...)` reads one file into one string; `--action-names` lists operations; `--resource-arns` lists targets; `--query` extracts selected response fields; `--output table` formats them.
+**Does:** evaluates three actions on one model object.
 **Alternative:** `--output json` without `--query` exposes the full response for diagnosis.
 
 ```bash
@@ -152,8 +149,8 @@ aws iam simulate-custom-policy \
   --output table
 ```
 
-**Parts:** the commands are as above; `ResourceSpecificResults[]` iterates per-resource evaluations, and `EvalResourceDecision` is each resource's result.  
-**Does:** checks whether a read permission is limited to the `models/` prefix.  
+**Parts:** the commands are as above; `ResourceSpecificResults[]` iterates per-resource evaluations, and `EvalResourceDecision` is each resource's result.
+**Does:** checks whether a read permission is limited to the `models/` prefix.
 **Alternative:** evaluate one resource ARN per call and use top-level `EvalDecision`.
 
 ### 4. Validate trust policies
@@ -162,8 +159,8 @@ aws iam simulate-custom-policy \
 bash scripts/validate-trust.sh
 ```
 
-**Parts:** `bash` runs the script; `scripts/validate-trust.sh` submits the valid and intentionally broken trust policies to IAM Access Analyzer.  
-**Does:** validates policy structure and emits findings; does not create or modify a role.  
+**Parts:** `bash` runs the script; `scripts/validate-trust.sh` submits the valid and intentionally broken trust policies to IAM Access Analyzer.
+**Does:** validates policy structure and emits findings; does not create or modify a role.
 **Alternative:** run the `aws accessanalyzer validate-policy` command inside the script against one file.
 
 ## Actual lab results — December 13, 2026
@@ -237,22 +234,22 @@ These are original screenshots of the provided AWS CLI outputs. They are supplie
 
 ### Incident A: `InvalidInput` on `simulate-custom-policy`
 
-**Symptom:** `Policy input list item 1 has invalid content`.  
-**Initial cause:** passed `--policy-input-list file://inference-policy.json`, which provided a raw JSON object for a parameter expecting a list of policy strings.  
-**Fix:** `--policy-input-list "$(cat inference-policy.json)"`.  
+**Symptom:** `Policy input list item 1 has invalid content`.
+**Initial cause:** passed `--policy-input-list file://inference-policy.json`, which provided a raw JSON object for a parameter expecting a list of policy strings.
+**Fix:** `--policy-input-list "$(cat inference-policy.json)"`.
 **Lesson:** valid JSON syntax is separate from correct CLI parameter serialization.
 
 ### Incident B: false-looking S3 `implicitDeny` output
 
-**Symptom:** multi-resource simulations displayed only `arn:aws:s3:::${BucketName}/${KeyName}` and a top-level `implicitDeny`, rather than the supplied object ARNs.  
-**Cause:** queried `EvaluationResults[].EvalDecision`, not nested `EvaluationResults[].ResourceSpecificResults[]`.  
-**Fix:** query `EvalResourceName` and `EvalResourceDecision` inside `ResourceSpecificResults` or simulate one resource at a time.  
+**Symptom:** multi-resource simulations displayed only `arn:aws:s3:::${BucketName}/${KeyName}` and a top-level `implicitDeny`, rather than the supplied object ARNs.
+**Cause:** queried `EvaluationResults[].EvalDecision`, not nested `EvaluationResults[].ResourceSpecificResults[]`.
+**Fix:** query `EvalResourceName` and `EvalResourceDecision` inside `ResourceSpecificResults` or simulate one resource at a time.
 **Lesson:** read the AWS API response schema before interpreting authorization outcomes. The top-level result is not a substitute for every resource-specific result.
 
 ## IAM role identity for AI workloads
 
-**EC2:** applications normally obtain temporary credentials for the attached instance-profile role through the Instance Metadata Service (prefer IMDSv2).  
-**IRSA:** Kubernetes ServiceAccount OIDC token → STS `AssumeRoleWithWebIdentity` → temporary role credentials.  
+**EC2:** applications normally obtain temporary credentials for the attached instance-profile role through the Instance Metadata Service (prefer IMDSv2).
+**IRSA:** Kubernetes ServiceAccount OIDC token → STS `AssumeRoleWithWebIdentity` → temporary role credentials.
 **EKS Pod Identity:** association (cluster + namespace + ServiceAccount + IAM role) → Pod Identity Agent/EKS Auth API → temporary role credentials. The role trust policy uses service principal `pods.eks.amazonaws.com`, actions `sts:AssumeRole` and `sts:TagSession`; optional request-tag conditions can narrow workload identity.
 
 **Important boundaries:** Kubernetes RBAC concerns Kubernetes API authorization, while AWS IAM governs AWS API access. Pod identities alone are not a substitute for node-level credential isolation. In production, consider restricting the EKS cluster ARN in role trust conditions as well as namespace and ServiceAccount.
