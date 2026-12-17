@@ -762,8 +762,6 @@ day78-load-balancing/
 └── .gitignore
 ```
 
-**Data integrity:** All six result summaries were transcribed from the participant's supplied command output; see [`results/PROVENANCE.md`](results/PROVENANCE.md). The evidence log is a selected excerpt, not a full packet capture. The two names ending in `least_connection.json` preserve the historical singular filename used in the original commands.
-
 ### Further reading — official documentation
 
 - [NGINX: HTTP load balancing](https://nginx.org/en/docs/http/load_balancing.html)
