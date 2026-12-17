@@ -1,0 +1,16 @@
+{
+  "algorithm": "round-robin",
+  "requests": 18,
+  "concurrency": 6,
+  "base_delay_seconds": 0.1,
+  "backend_counts": {
+    "A": 8,
+    "C": 10
+  },
+  "success_count": 18,
+  "error_count": 0,
+  "elapsed_wall_seconds": 3.4679,
+  "throughput_requests_per_second": 5.191,
+  "p50_success_latency_seconds": 0.3176,
+  "p95_success_latency_seconds": 2.3359
+}

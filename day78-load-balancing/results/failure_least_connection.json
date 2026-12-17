@@ -1,0 +1,16 @@
+{
+  "algorithm": "least-connections",
+  "requests": 18,
+  "concurrency": 6,
+  "base_delay_seconds": 0.1,
+  "backend_counts": {
+    "A": 5,
+    "C": 13
+  },
+  "success_count": 18,
+  "error_count": 0,
+  "elapsed_wall_seconds": 2.6028,
+  "throughput_requests_per_second": 6.916,
+  "p50_success_latency_seconds": 0.108,
+  "p95_success_latency_seconds": 2.5955
+}

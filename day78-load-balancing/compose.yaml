@@ -1,0 +1,61 @@
+name: day78-load-balancing
+services:
+  inference-a:
+    image: python:3.12-alpine
+    environment:
+      BACKEND_NAME: A
+      SLOW_FACTOR: "3.0"   # Deliberately slower to show the effect of routing policy
+    command: ["python", "-u", "/app/app.py"]
+    volumes:
+      - ./app.py:/app/app.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  inference-b:
+    image: python:3.12-alpine
+    environment:
+      BACKEND_NAME: B
+      SLOW_FACTOR: "1.0"
+    command: ["python", "-u", "/app/app.py"]
+    volumes:
+      - ./app.py:/app/app.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  inference-c:
+    image: python:3.12-alpine
+    environment:
+      BACKEND_NAME: C
+      SLOW_FACTOR: "1.0"
+    command: ["python", "-u", "/app/app.py"]
+    volumes:
+      - ./app.py:/app/app.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  lb:
+    image: nginx:stable-alpine
+    ports:
+      - "127.0.0.1:8080:8080"  # Round robin; local machine only
+      - "127.0.0.1:8081:8081"  # Least connections; local machine only
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      inference-a:
+        condition: service_healthy
+      inference-b:
+        condition: service_healthy
+      inference-c:
+        condition: service_healthy
